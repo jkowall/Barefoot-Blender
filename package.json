@@ -27,7 +27,7 @@
     "mobile:android:debug": "npm run build:mobile:debug && cap open android"
   },
   "dependencies": {
-    "@capacitor/core": "^8.5.2",
+    "@capacitor/core": "^9.0.0",
     "@revenuecat/purchases-capacitor": "^13.7.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -35,9 +35,9 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.5.3",
-    "@capacitor/cli": "^8.5.2",
-    "@capacitor/ios": "^8.5.2",
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/cli": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
     "@eslint-react/eslint-plugin": "^5.26.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.1",
