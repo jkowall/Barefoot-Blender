@@ -27,7 +27,7 @@
     "mobile:android:debug": "npm run build:mobile:debug && cap open android"
   },
   "dependencies": {
-    "@capacitor/core": "^8.5.2",
+    "@capacitor/core": "^9.1.0",
     "@revenuecat/purchases-capacitor": "^13.7.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
