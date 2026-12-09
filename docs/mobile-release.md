@@ -12,6 +12,14 @@ Barefoot Blender ships as a Vite PWA and as native iOS and Android apps through 
 - Google product: subscription `barefoot_blender_pro`, annual base plan `annual-499`, no trial.
 - Price target: `$4.99/year` or local store equivalent.
 
+## Native Platform Requirements
+
+Capacitor 9 raised the native baselines:
+
+- Android: JDK 21+, Gradle 9.x with Android Gradle Plugin 9.x, `minSdkVersion` 26, `compileSdkVersion`/`targetSdkVersion` 37. `MainActivity` enables edge-to-edge.
+- iOS: deployment target 16.0. The app boots from the SwiftUI `App.swift` entry point with `SceneDelegate` (UIScene); the old `Main.storyboard` was removed.
+- Smoke-test safe-area layout on an Android 15+ emulator and an iPhone simulator after native upgrades, since Capacitor's `SystemBars` `insetsHandling` now defaults to `native`.
+
 ## RevenueCat Setup
 
 1. Create a RevenueCat project with iOS and Android apps.
