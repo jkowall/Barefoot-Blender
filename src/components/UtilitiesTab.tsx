@@ -22,6 +22,7 @@ import { depthPerAtm } from "../utils/units";
 import { AccordionItem } from "./Accordion";
 import { NumberInput } from "./NumberInput";
 import TrainingMathPanel from "./TrainingMathPanel";
+import { Notice } from "./Notice";
 
 const UtilitiesTab = ({
   settings,
@@ -242,9 +243,9 @@ const UtilitiesTab = ({
           <div>Best Mix: {formatNumber(bestMixResult.o2, 1)}% O2, {formatNumber(bestMixResult.he, 1)}% He</div>
           <div className="table-note">Oxygen counted as narcotic: {settings.oxygenIsNarcotic ? "Yes" : "No"}</div>
           {!bestMixResult.maxEndMet && (
-            <div className="warning">
+            <Notice tone="caution">
               Max END cannot be met at this PPO2: the oxygen alone is over the narcotic limit. This mix has an END of {formatNumber(bestMixReachedEND, 1)} {settings.depthUnit}.
-            </div>
+            </Notice>
           )}
         </div>
         {trainingModeEnabled && (

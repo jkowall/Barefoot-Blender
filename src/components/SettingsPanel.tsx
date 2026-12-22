@@ -11,6 +11,7 @@ import { formatPercentage } from "../utils/format";
 import { GAS_NAME_MAX_LENGTH, sanitizeGasName } from "../utils/gasNames";
 import { NumberInput } from "./NumberInput";
 import { SelectInput } from "./SelectInput";
+import { Notice } from "./Notice";
 
 const pressureUnits: PressureUnit[] = ["psi", "bar"];
 const depthUnits: DepthUnit[] = ["ft", "m"];
@@ -280,11 +281,11 @@ const SettingsPanel = ({ onClose, onReportBug }: SettingsPanelProps): JSX.Elemen
           {activeTab === "about" && (
             <>
               <div className="section-title">Safety</div>
-              <div className="warning">
+              <Notice tone="caution">
                 Barefoot Blender is for trained divers and fill station operators. Always analyze the
                 final cylinder with calibrated oxygen and helium analyzers before diving. Incorrect gas
                 blending can cause serious injury or death.
-              </div>
+              </Notice>
 
               <div className="section-title" style={{ marginTop: 16 }}>Subscription</div>
               <div className="table-note">

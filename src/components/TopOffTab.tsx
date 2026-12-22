@@ -35,6 +35,7 @@ import { AccordionItem } from "./Accordion";
 import { NumberInput } from "./NumberInput";
 import TankContextFields from "./TankContextFields";
 import TrainingMathPanel from "./TrainingMathPanel";
+import { Notice } from "./Notice";
 
 type Props = {
   settings: SettingsSnapshot;
@@ -685,7 +686,7 @@ const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX
       {result && (
         <AccordionItem title="Result" defaultOpen={true}>
           {!result.success && result.errors.length > 0 && (
-            <div className="error">{result.errors[0]}</div>
+            <Notice tone="error">{result.errors[0]}</Notice>
           )}
           {result.success && (
             <div className="grid two">
@@ -753,9 +754,9 @@ const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX
             <div className="result-action-note" aria-live="polite">{copyConfirmation}</div>
           )}
           {result.warnings.map((warning) => (
-            <div key={warning} className="warning">
+            <Notice key={warning} tone="caution">
               {warning}
-            </div>
+            </Notice>
           ))}
           {result.model === "gerg2008" && trainingModeEnabled && (
             <div className="table-note">GERG-2008 Topoff solves gas moles at Start Temp. Result Temp changes the displayed stop pressure, not the calculated mix or fill-cost volume.</div>
@@ -977,13 +978,13 @@ const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX
                 </TrainingMathPanel>
               )}
               {bleedPreview.warnings.map((warning) => (
-                <div key={warning} className="warning">
+                <Notice key={warning} tone="caution">
                   {warning}
-                </div>
+                </Notice>
               ))}
             </>
           ) : (
-            <div className="warning">{bleedPreview.errors[0] ?? "Unable to compute bleed preview."}</div>
+            <Notice tone="error">{bleedPreview.errors[0] ?? "Unable to compute bleed preview."}</Notice>
           )}
           <div className="table-note">Slider previews a bleed-down before topping-off; it does not modify the start inputs.</div>
         </AccordionItem>

@@ -9,6 +9,7 @@ import {
   type BugReportSource
 } from "../services/bugReport";
 import { getNativePlatform, isNativeApp } from "../utils/platform";
+import { Notice } from "./Notice";
 
 type BugReportDialogProps = {
   activeTab: string;
@@ -178,9 +179,9 @@ const BugReportDialog = ({
           </div>
 
           {mailto.truncated && (
-            <div className="warning">
+            <Notice tone="caution">
               Email handoff will be shortened because the report is large. Copy report keeps the full content.
-            </div>
+            </Notice>
           )}
           {status !== undefined && <div className="table-note">{status}</div>}
         </div>
