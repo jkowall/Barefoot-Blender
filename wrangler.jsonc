@@ -30,9 +30,9 @@
   "vars": {
     "APP_ORIGIN": "https://trimix-blender.com",
     // Turning this on is the owner's step. The app is built with or without accounts by this same line.
-    "AUTH_ENABLED": "false",
+    "AUTH_ENABLED": "true",
     // Sync also needs accounts to be on. It switches both halves too.
-    "SYNC_ENABLED": "false",
+    "SYNC_ENABLED": "true",
     // Empty until the owner creates Blender's web client. A provider without its ID is unavailable.
     "GOOGLE_CLIENT_ID": "",
     "APPLE_SERVICES_ID": "com.trimixblender.barefootblender.web"

@@ -2,7 +2,8 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { configDefaults } from "vitest/config";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
 import packageJson from "./package.json";
 
 // One switch for both halves: the Worker reads AUTH_ENABLED when it runs, and the app is built with or
@@ -39,6 +40,22 @@ const relaxCspForDevServer = (): Plugin => ({
       .replace("connect-src 'self' ", "connect-src 'self' ws: wss: ")
 });
 
+// The privacy page names a sign-in provider that the App Store copy check keeps out of the iOS app. The
+// apps link to the page on the website instead of carrying a copy.
+const leavePrivacyPageOnWebsite = (): Plugin => {
+  let page = "";
+  return {
+    name: "leave-privacy-page-on-website",
+    apply: "build",
+    configResolved: ({ root, build }) => {
+      page = resolve(root, build.outDir, "privacy");
+    },
+    closeBundle: () => {
+      if (process.env.VITE_NATIVE_BUILD === "true") rmSync(page, { recursive: true, force: true });
+    }
+  };
+};
+
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
@@ -53,6 +70,7 @@ export default defineConfig({
   plugins: [
     relaxCspForDevServer(),
     react(),
+    leavePrivacyPageOnWebsite(),
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["logo.png", "logo-512.png", "logo-192.png", "logo-64.png"],
