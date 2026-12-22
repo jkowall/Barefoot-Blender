@@ -1,6 +1,6 @@
 -- Sign-ins started from Blender's iOS and Android apps, which finish outside the app, in a browser.
 -- The browser hands the app a single-use code, and only the app that started the sign-in can redeem it:
--- it holds the secret whose SHA-256 hash is `challenge`. Rows live for ten minutes at most.
+-- it holds the secret whose SHA-256 hash is `challenge`. A code works for 15 minutes from the start of its sign-in.
 CREATE TABLE blender_native_sign_ins (
   -- The same hash as the sign-in's row in oauth_transactions, which is gone by the time the code exists.
   transaction_hash TEXT PRIMARY KEY,

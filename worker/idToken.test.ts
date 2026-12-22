@@ -40,14 +40,18 @@ describe("verifyIdToken", () => {
     expect(result).toMatchObject({ ok: true, subject: "subject-1" });
   });
 
-  it("accepts an audience list that contains the client", async () => {
-    const result = await verifyIdToken(await provider.sign(claims({ aud: ["other", "client-1"] })), options());
+  it("accepts an audience list that holds only the client, and the client as the authorized party", async () => {
+    const result = await verifyIdToken(await provider.sign(claims({ aud: ["client-1"], azp: "client-1" })), options());
     expect(result.ok).toBe(true);
   });
 
   it.each([
     ["issuer", { iss: "https://evil.example" }],
     ["audience", { aud: "someone-else" }],
+    ["audience", { aud: ["someone-else", "client-1"] }],
+    ["audience", { aud: [] }],
+    ["audience", { aud: undefined }],
+    ["audience", { azp: "someone-else" }],
     ["expired", { exp: NOW / 1000 - 61 }],
     ["issued-in-future", { iat: NOW / 1000 + 120 }],
     ["nonce", { nonce: "replayed" }],
@@ -80,6 +84,22 @@ describe("verifyIdToken", () => {
   it("refuses an unknown key ID", async () => {
     const result = await verifyIdToken(await provider.sign(claims(), { kid: "rotated-away" }), options());
     expect(result).toEqual({ ok: false, reason: "unknown-key" });
+  });
+
+  it("finds the signing key when an encryption key shares its ID", async () => {
+    const keys = [{ ...provider.jwks.keys[0], use: "enc" }, ...provider.jwks.keys];
+    const result = await verifyIdToken(await provider.sign(claims()), options({ fetcher: async () => Response.json({ keys }) }));
+    expect(result.ok).toBe(true);
+  });
+
+  it("gives up on a key set that does not arrive", async () => {
+    let signal: AbortSignal | null | undefined;
+    const fetcher: typeof fetch = (_input, init) => {
+      signal = init?.signal;
+      return Promise.reject(new DOMException("timed out", "TimeoutError"));
+    };
+    expect(await verifyIdToken(await provider.sign(claims()), options({ fetcher }))).toEqual({ ok: false, reason: "keys-unavailable" });
+    expect(signal).toBeInstanceOf(AbortSignal);
   });
 
   it("refuses malformed tokens", async () => {

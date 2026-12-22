@@ -16,6 +16,8 @@ const API = "https://trimix-blender.com/api";
 const RETURN_ADDRESS = "com.trimixblender.barefootblender://account?";
 const TOKEN_KEY = "barefoot-blender-account-token";
 const PENDING_KEY = "barefoot-blender-sign-in";
+/** Kept outside the encrypted storage, so it goes when the app is deleted. */
+const INSTALLED_KEY = "barefoot-blender-account-installed";
 
 /** A sign-in under way. Stored, because the system may close the app while the browser is open. */
 type Pending = { readonly secret: string; readonly link: string | null };
@@ -47,6 +49,19 @@ const forgetSecret = async (key: string): Promise<void> => {
   await SecureStoragePlugin.remove({ key }).catch(() => undefined);
 };
 
+/**
+ * The iOS Keychain outlives the app. Someone who deletes and reinstalls it, perhaps on a shared phone,
+ * expects to be signed out. When that cannot be made sure of, this throws, and the next call tries again.
+ */
+const forgetEarlierInstall = async (): Promise<void> => {
+  if (localStorage.getItem(INSTALLED_KEY) !== null) return;
+  for (const key of [TOKEN_KEY, PENDING_KEY]) {
+    await forgetSecret(key);
+    if ((await readSecret(key)) !== null) throw new Error("secure storage did not forget the value");
+  }
+  localStorage.setItem(INSTALLED_KEY, "true");
+};
+
 const readPending = async (): Promise<Pending | null> => {
   try {
     const value = JSON.parse((await readSecret(PENDING_KEY)) ?? "null") as Partial<Pending> | null;
@@ -62,7 +77,9 @@ const readPending = async (): Promise<Pending | null> => {
  * website's origin, and the API answers no other. A token the server no longer knows is forgotten.
  */
 export const createNativeFetch = (timeoutMs: number): FetchLike => async (input, init) => {
-  const token = await readSecret(TOKEN_KEY);
+  await forgetEarlierInstall();
+  // What the server is called needs no token.
+  const token = input === `${API}/health` ? null : await readSecret(TOKEN_KEY);
   const headers = init.headers as Record<string, string>;
   const answer = await CapacitorHttp.request({
     url: input,
@@ -73,9 +90,9 @@ export const createNativeFetch = (timeoutMs: number): FetchLike => async (input,
     readTimeout: timeoutMs,
     disableRedirects: true
   });
-  const data = answer.data as { signedIn?: unknown } | null;
+  const data = answer.data as { signedIn?: unknown; deleted?: unknown } | null;
   // Only the token this request carried: a newer sign-in may have replaced it meanwhile.
-  const ended = answer.status === 401 || (answer.status === 200 && data?.signedIn === false);
+  const ended = answer.status === 401 || (answer.status === 200 && (data?.signedIn === false || data?.deleted === true));
   if (ended && token !== null && (await readSecret(TOKEN_KEY)) === token) await forgetSecret(TOKEN_KEY);
   return Response.json(answer.data, { status: answer.status });
 };
@@ -88,6 +105,7 @@ export const nativeClientOptions = { fetch: nativeFetch, base: API };
 export const startNativeSignIn = async (provider: Provider, linkTo?: string): Promise<void> => {
   const secret = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+  await forgetEarlierInstall();
   const pending: Pending = { secret, link: linkTo ?? null };
   await storeSecret(PENDING_KEY, JSON.stringify(pending));
   try {
@@ -138,26 +156,31 @@ export const finishNativeSignIn = async (url: string): Promise<AccountOutcome | 
 
 /**
  * Listens from the app's start, since the return may be what starts it. `onReturn` gets the outcome, or
- * undefined when the person closed the browser before the sign-in finished.
+ * undefined when the person closed the browser before the sign-in finished. Returns how to stop.
  */
-export const listenForNativeReturn = (onReturn: (outcome: AccountOutcome | undefined) => void): void => {
+export const listenForNativeReturn = (onReturn: (outcome: AccountOutcome | undefined) => void): (() => void) => {
   // Set at once when the return arrives, so a browser that reports closing just after it is not taken
   // for a sign-in given up.
   let returning = false;
-  void App.addListener("appUrlOpen", ({ url }) => {
-    returning = url.startsWith(RETURN_ADDRESS);
-    void finishNativeSignIn(url).then((outcome) => {
-      returning = false;
-      if (outcome === null) return;
-      // On iOS the browser covers the app until it is closed. There may be none to close.
-      Browser.close().catch(() => undefined);
-      onReturn(outcome);
-    });
-  });
-  void Browser.addListener("browserFinished", () => {
-    // The sign-in stays redeemable: the browser may also report this just before the return arrives.
-    void readPending().then((pending) => {
-      if (pending !== null && !returning) onReturn(undefined);
-    });
-  });
+  const listeners = [
+    App.addListener("appUrlOpen", ({ url }) => {
+      returning = url.startsWith(RETURN_ADDRESS);
+      void finishNativeSignIn(url).then((outcome) => {
+        returning = false;
+        if (outcome === null) return;
+        // On iOS the browser covers the app until it is closed. There may be none to close.
+        Browser.close().catch(() => undefined);
+        onReturn(outcome);
+      });
+    }),
+    Browser.addListener("browserFinished", () => {
+      // The sign-in stays redeemable: the browser may also report this just before the return arrives.
+      void readPending().then((pending) => {
+        if (pending !== null && !returning) onReturn(undefined);
+      });
+    })
+  ];
+  return () => {
+    for (const listener of listeners) void listener.then(({ remove }) => remove());
+  };
 };

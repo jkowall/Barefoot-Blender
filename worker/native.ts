@@ -11,11 +11,16 @@
  * secret. A link works the same way and also needs the session of the app that redeems the code. So a
  * start address sent to someone else signs nobody in and links nothing.
  *
+ * That does not stop another app from starting a sign-in of its own with its own secret, and taking the
+ * return. The person would see the real sign-in page and Blender's name. So this stays off
+ * (NATIVE_AUTH_ENABLED) until the return uses an address that only the real app can open.
+ *
  * `state` starts with "n." for these sign-ins, so that a callback with nothing else to go by still
  * offers the way back to the app. It only picks the page and grants nothing.
  */
 import type { Env } from "./env";
 import { randomToken, sha256Base64Url } from "./encoding";
+import { API_HEADERS } from "./http";
 import type { ProviderName } from "./providers";
 
 export const APP_SCHEME = "com.trimixblender.barefootblender";
@@ -88,11 +93,8 @@ a { display: block; padding: 16px 24px; border: 2px solid; border-radius: 12px; 
 `;
   return new Response(html, {
     headers: {
+      ...API_HEADERS,
       "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-      "x-content-type-options": "nosniff",
-      "referrer-policy": "no-referrer",
-      "x-frame-options": "DENY",
       "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     },
   });
