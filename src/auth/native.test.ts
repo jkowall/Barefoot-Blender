@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const stored = vi.hoisted(() => new Map<string, string>());
 const plugins = vi.hoisted(() => ({
+  set: vi.fn<(options: { key: string; value: string }) => Promise<{ value: boolean }>>(),
+  get: vi.fn<(options: { key: string }) => Promise<{ value: string }>>(),
   open: vi.fn<(options: { url: string }) => Promise<void>>(),
   request: vi.fn<(options: { url: string; headers: Record<string, string>; data?: unknown }) => Promise<{ status: number; data: unknown }>>()
 }));
@@ -8,21 +11,35 @@ vi.mock("@capacitor/browser", () => ({ Browser: { open: plugins.open } }));
 vi.mock("@capacitor/app", () => ({ App: {} }));
 vi.mock("@capacitor/core", () => ({ CapacitorHttp: { request: plugins.request } }));
 
+vi.mock("capacitor-secure-storage-plugin", () => ({
+  SecureStoragePlugin: {
+    set: plugins.set,
+    get: plugins.get,
+    remove: async ({ key }: { key: string }) => {
+      if (!stored.delete(key)) throw new Error("Item with given key does not exist");
+      return { value: true };
+    }
+  }
+}));
+
 import { base64UrlEncode } from "../../worker/encoding";
 import { createAccountClient } from "./client";
 import { finishNativeSignIn, nativeClientOptions, startNativeSignIn } from "./native";
 
 const RETURN = "com.trimixblender.barefootblender://account?";
-const stored = new Map<string, string>();
 const token = (): string | undefined => stored.get("barefoot-blender-account-token");
 const client = createAccountClient(nativeClientOptions);
 
 beforeEach(() => {
   stored.clear();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => void stored.set(key, value),
-    removeItem: (key: string) => void stored.delete(key)
+  plugins.set.mockReset().mockImplementation(async ({ key, value }) => {
+    stored.set(key, value);
+    return { value: true };
+  });
+  plugins.get.mockReset().mockImplementation(async ({ key }) => {
+    const value = stored.get(key);
+    if (value === undefined) throw new Error("Item with given key does not exist");
+    return { value };
   });
   plugins.open.mockReset().mockResolvedValue();
   plugins.request.mockReset().mockResolvedValue({ status: 200, data: { outcome: "signed-in", token: "T1" } });
@@ -63,6 +80,24 @@ describe("sign-in in the iOS and Android apps", () => {
     plugins.request.mockRejectedValue(new Error("offline"));
     expect(await finishNativeSignIn(`${RETURN}code=C`)).toBe("uncertain");
     expect(token()).toBeUndefined();
+  });
+
+  it("does not start, or claim to be signed in, when the phone did not keep the secret", async () => {
+    await startNativeSignIn("apple");
+    // Android reports a failed write as done.
+    plugins.set.mockResolvedValue({ value: true });
+    expect(await finishNativeSignIn(`${RETURN}code=C`)).toBe("uncertain");
+    plugins.open.mockClear();
+    await expect(startNativeSignIn("apple")).rejects.toThrow();
+    expect(plugins.open).not.toHaveBeenCalled();
+  });
+
+  it("does not take a locked phone for a signed-out one", async () => {
+    stored.set("barefoot-blender-account-token", "T1");
+    plugins.get.mockRejectedValue(new Error("Keychain error -25308"));
+    expect(await client.session()).toEqual({ ok: false, failure: "offline" });
+    expect(plugins.request).not.toHaveBeenCalled();
+    expect(token()).toBe("T1");
   });
 
   it("sends the token, and forgets it once the server does not know it", async () => {

@@ -60,7 +60,11 @@ The provider's page opens in the phone's browser, not inside the app.
 
 - Another app could claim the same URL scheme and read the code, but it can't use it without the secret.
 - The token goes in an `Authorization` header. A request with that header never uses the cookie, and needs no `Origin` check because a browser never adds it by itself.
-- The token is in the app's local storage, not the Keychain or Keystore. Android backups are off (`allowBackup="false"`). On iOS it can be in a device backup. Ending the session from any device makes it useless.
+- The token and the secret are in the iOS Keychain, or on Android encrypted with a Keystore key, through `capacitor-secure-storage-plugin`. One volunteer maintains it, so its version is pinned exactly: read its code again before updating it.
+  - On Android it reports a failed write as done, so the app reads each value back.
+  - On Android it falls back to unencrypted storage, still private to the app, if the Keystore can't start. The app can't tell.
+  - The iOS Keychain outlives the app, so a person who deletes and reinstalls it can still be signed in.
+  - Ending the session from any device makes a token useless.
 - Provider names come from the server, because `scripts/verify-ios-store-copy.mjs` keeps "Google" out of the iOS build.
 - Sessions from the apps are stored as `web`, the only kind Choptima's table accepts.
 
