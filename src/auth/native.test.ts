@@ -30,8 +30,16 @@ const RETURN = "com.trimixblender.barefootblender://account?";
 const token = (): string | undefined => stored.get("barefoot-blender-account-token");
 const client = createAccountClient(nativeClientOptions);
 
+const kept = new Map<string, string>();
+vi.stubGlobal("localStorage", {
+  getItem: (key: string) => kept.get(key) ?? null,
+  setItem: (key: string, value: string) => void kept.set(key, value)
+});
+
 beforeEach(() => {
   stored.clear();
+  kept.clear();
+  kept.set("barefoot-blender-account-installed", "true");
   plugins.set.mockReset().mockImplementation(async ({ key, value }) => {
     stored.set(key, value);
     return { value: true };
@@ -105,6 +113,30 @@ describe("sign-in in the iOS and Android apps", () => {
     plugins.request.mockResolvedValue({ status: 200, data: { signedIn: false } });
     expect(await client.session()).toEqual({ ok: true, value: { signedIn: false } });
     expect(plugins.request.mock.calls[0][0]).toMatchObject({ url: "https://trimix-blender.com/api/auth/session", headers: { authorization: "Bearer T1" } });
+    expect(token()).toBeUndefined();
+  });
+
+  it("forgets what an earlier install left in the Keychain, once", async () => {
+    kept.clear();
+    stored.set("barefoot-blender-account-token", "T1").set("barefoot-blender-sign-in", "{}");
+    plugins.request.mockResolvedValue({ status: 200, data: { signedIn: false } });
+    await client.session();
+    expect(plugins.request.mock.calls[0][0].headers).not.toHaveProperty("authorization");
+    expect(stored.size).toBe(0);
+    await startNativeSignIn("apple");
+    expect(await finishNativeSignIn(`${RETURN}code=C`)).toBe("uncertain");
+    plugins.request.mockResolvedValue({ status: 200, data: { outcome: "signed-in", token: "T2" } });
+    await startNativeSignIn("apple");
+    expect(await finishNativeSignIn(`${RETURN}code=C`)).toBe("signed-in");
+    expect(token()).toBe("T2");
+  });
+
+  it("asks what the server is called without the token, and forgets it with the account", async () => {
+    stored.set("barefoot-blender-account-token", "T1");
+    await nativeClientOptions.fetch("https://trimix-blender.com/api/health", { headers: {} });
+    expect(plugins.request.mock.calls[0][0].headers).toEqual({});
+    plugins.request.mockResolvedValue({ status: 200, data: { deleted: true } });
+    await client.deleteAccount("session-1");
     expect(token()).toBeUndefined();
   });
 

@@ -34,7 +34,7 @@
  */
 import type { Env, RateLimit } from "./env";
 import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
-import { error, hostCookie, isSameOrigin, json, readBearer, readCookie, readJson, readLimitedText, redirect } from "./http";
+import { API_HEADERS, error, hostCookie, isSameOrigin, json, readBearer, readCookie, readJson, readLimitedText, redirect } from "./http";
 import { NATIVE_STATE, issueNativeCode, nativeChallenge, redeemNativeCode, rememberNativeStart, returnPage } from "./native";
 import { appleIdentity, authorizeUrl, clientId, googleIdentity, isProviderName, type ProviderName } from "./providers";
 import { createSession, currentSession, sessionCookie, type Session } from "./sessions";
@@ -65,6 +65,10 @@ interface TransactionRow {
 
 export function authEnabled(env: Env): boolean {
   return env.AUTH_ENABLED === "true" && typeof env.APP_ORIGIN === "string" && env.APP_ORIGIN.startsWith("http");
+}
+
+function nativeEnabled(env: Env): boolean {
+  return authEnabled(env) && env.NATIVE_AUTH_ENABLED === "true";
 }
 
 export async function withinLimit(limiter: RateLimit | undefined, key: string): Promise<boolean> {
@@ -136,7 +140,7 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
   const challenge = nativeChallenge(url);
   const native = challenge !== null;
   const client = clientId(env, provider);
-  if (client === null) return startRefused(env, native, "unavailable");
+  if (client === null || (native && !nativeEnabled(env))) return startRefused(env, native, "unavailable");
   if (!(await withinLimit(env.AUTH_LIMITER, `start:${clientKey(request)}`))) return startRefused(env, native, "rate-limited");
 
   const now = deps.now();
@@ -169,10 +173,10 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
     nonce,
     codeChallenge: codeVerifier === null ? undefined : await sha256Base64Url(codeVerifier),
   });
-  // SameSite=None: Apple returns with a cross-site POST, which a Lax cookie would not accompany.
+  // SameSite=None for Apple, which returns with a cross-site POST that a Lax cookie would not accompany.
   // The cookie only names a single-use transaction; it grants nothing on its own.
-  const cookie = hostCookie(OAUTH_COOKIE, binding, { maxAgeSeconds: TRANSACTION_TTL_MS / 1000, sameSite: "None" });
-  const headers = new Headers({ location, "cache-control": "no-store", "referrer-policy": "no-referrer" });
+  const cookie = hostCookie(OAUTH_COOKIE, binding, { maxAgeSeconds: TRANSACTION_TTL_MS / 1000, sameSite: provider === "apple" ? "None" : "Lax" });
+  const headers = new Headers({ ...API_HEADERS, location });
   headers.append("set-cookie", cookie);
   return new Response(null, { status: 302, headers });
 }
@@ -337,12 +341,15 @@ async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Re
   const form = new URLSearchParams(text);
   const field = (name: string): string => form.get(name) ?? "";
   const state = field("state");
-  const transaction = await takeTransaction(env, request, "apple", state, now);
-  if (typeof transaction === "string") return endCallback(env, state, transaction);
-  if (field("error") !== "") return endCallback(env, state, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed");
-  const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
-  if (!result.ok) return endCallback(env, state, "failed");
-  return settle(env, "apple", result.subject, transaction, now);
+  // From here on the state says whether an app is waiting, also when something throws.
+  return navigation(env, state.startsWith(NATIVE_STATE), async () => {
+    const transaction = await takeTransaction(env, request, "apple", state, now);
+    if (typeof transaction === "string") return endCallback(env, state, transaction);
+    if (field("error") !== "") return endCallback(env, state, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed");
+    const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
+    if (!result.ok) return endCallback(env, state, "failed");
+    return settle(env, "apple", result.subject, transaction, now);
+  });
 }
 
 /** True when the write names the session its cookie carries. */
@@ -379,6 +386,8 @@ async function deleteAccount(env: Env, session: Session): Promise<Response> {
 export async function routeAuth(request: Request, env: Env, path: string[], deps: Deps): Promise<Response | null> {
   const [area, first, second] = path;
   if (area !== "auth" && area !== "account") return null;
+  // Every path has at most two parts after its area, and those that take one say so below.
+  if (path.length > 3) return error(404, "not-found");
   const method = request.method;
 
   if (area === "auth" && first !== undefined && isProviderName(first)) {
@@ -388,7 +397,8 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
       : second === "callback" && first === "apple" && method === "POST" ? () => appleCallback(request, env, deps)
       : null;
     if (answer !== null) {
-      const native = nativeChallenge(new URL(request.url)) !== null;
+      const url = new URL(request.url);
+      const native = nativeChallenge(url) !== null || (url.searchParams.get("state") ?? "").startsWith(NATIVE_STATE);
       if (authEnabled(env)) return navigation(env, native, answer);
       return native ? returnPage({ outcome: "unavailable" }) : navigationWhileOff();
     }
@@ -396,19 +406,23 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
   }
   if (!authEnabled(env)) return error(503, "accounts-disabled");
 
-  if (area === "auth" && first === "native" && second === undefined && method === "POST") return redeemNative(request, env, deps);
+  if (area === "auth" && first === "native" && second === undefined && method === "POST") {
+    return nativeEnabled(env) ? redeemNative(request, env, deps) : error(503, "accounts-disabled");
+  }
 
   // A write authenticated by the cookie must come from the app's own origin. One with a bearer token
   // carries no credential that a browser would add by itself (http.ts, readBearer).
   if (method !== "GET" && readBearer(request) === null && !isSameOrigin(request, env.APP_ORIGIN)) return error(403, "cross-origin");
+  // Before the session is looked up, so that made-up tokens cannot keep the shared database busy.
+  if (!(await withinLimit(env.ACCOUNT_LIMITER, `account:${clientKey(request)}`))) return error(429, "rate-limited");
   const now = deps.now();
   const session = await currentSession(env, request, now);
 
-  if (area === "auth" && first === "session" && method === "GET") {
+  if (area === "auth" && first === "session" && second === undefined && method === "GET") {
     if (session === null) return json({ signedIn: false });
     return json({ signedIn: true, sessionId: session.id, accountId: session.userId, providers: await providersOf(env, session.userId) });
   }
-  if (area === "auth" && first === "signout" && method === "POST") {
+  if (area === "auth" && first === "signout" && second === undefined && method === "POST") {
     // With no session there is nothing to end, so the header is not needed.
     if (session !== null && !meantFor(request, session)) return error(409, "session-changed");
     if (session !== null) await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(session.id).run();

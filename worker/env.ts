@@ -34,11 +34,15 @@ export interface Env {
   readonly DB: D1Database;
   /** Optional: absent in tests and local development without the binding. */
   readonly AUTH_LIMITER?: RateLimit;
+  /** Optional, like AUTH_LIMITER. */
+  readonly ACCOUNT_LIMITER?: RateLimit;
 
   /** The app's own origin, such as https://trimix-blender.com. Redirect URIs derive from it. */
   readonly APP_ORIGIN: string;
   /** "true" turns sign-in on. Anything else leaves every account endpoint answering 503. */
   readonly AUTH_ENABLED?: string;
+  /** "true" also lets the iOS and Android apps sign in. See "Before the Apps" in docs/backend.md. */
+  readonly NATIVE_AUTH_ENABLED?: string;
 
   /** Google web OAuth client ID (public). */
   readonly GOOGLE_CLIENT_ID?: string;

@@ -86,14 +86,21 @@ const App = (): JSX.Element => {
 
   useEffect(() => {
     if (!__ACCOUNTS__ || !isNativeApp()) return;
-    void import("./auth/native").then(({ listenForNativeReturn }) =>
-      listenForNativeReturn((outcome) => {
+    let isMounted = true;
+    let stop: (() => void) | undefined;
+    void import("./auth/native").then(({ listenForNativeReturn }) => {
+      if (!isMounted) return;
+      stop = listenForNativeReturn((outcome) => {
         holdAccountOutcome(outcome);
         setAccountReturns((count) => count + 1);
         // Closing the browser changes nothing on screen beyond the dialog that opened it.
         if (outcome !== undefined) setAccountOpen(true);
-      })
-    );
+      });
+    });
+    return () => {
+      isMounted = false;
+      stop?.();
+    };
   }, []);
 
   useEffect(() => {

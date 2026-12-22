@@ -22,13 +22,18 @@
   ],
   "ratelimits": [
     // Per client IP, on sign-in starts and callbacks. The number must be unused in the Cloudflare account.
-    { "name": "AUTH_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }
+    { "name": "AUTH_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } },
+    // Per client IP, on every other account request.
+    { "name": "ACCOUNT_LIMITER", "namespace_id": "1007", "simple": { "limit": 120, "period": 60 } }
   ],
   // Public configuration only. The Google client secret is set with `wrangler secret put`.
   "vars": {
     "APP_ORIGIN": "https://trimix-blender.com",
     // Turning this on is the owner's step. The app is built with or without accounts by this same line.
     "AUTH_ENABLED": "false",
+    // Sign-in from the iOS and Android apps. Keep it off until another app can no longer take the
+    // return from the browser ("Before the Apps" in docs/backend.md).
+    "NATIVE_AUTH_ENABLED": "false",
     // Empty until the owner creates Blender's web client. A provider without its ID is unavailable.
     "GOOGLE_CLIENT_ID": "",
     "APPLE_SERVICES_ID": "com.trimixblender.barefootblender.web"
