@@ -1,6 +1,6 @@
 /** One sync: calls the server until nothing waits here and nothing is left to read there. */
 import type { SyncCall } from "./call";
-import { applyPage, nextBatch, pair, refuse, restamp, retryHeld, waitingCount } from "./records";
+import { TYPING_MS, applyPage, finishTyping, nextBatch, pair, refuse, restamp, retryHeld, waitingCount } from "./records";
 import type { RecordStore } from "./store";
 
 export type SyncOutcome =
@@ -23,23 +23,26 @@ export type RunOptions = {
   accountId: string;
   /** The person chose to sync this device with this account. */
   begin: boolean;
+  /** Settings is open, so a value may be half typed: nothing more is sent until it closes. */
+  isEditing?: () => boolean;
   now?: () => number;
   newId?: () => string;
 };
 
 const MAX_RESTAMPS = 3;
 
-export const runSync = async (options: RunOptions): Promise<SyncOutcome> => {
-  const { store, call, accountId, now = Date.now, newId = () => crypto.randomUUID() } = options;
+export const runSync = async (options: RunOptions): Promise<SyncOutcome | "paused"> => {
+  const { store, call, accountId, isEditing = () => false, now = Date.now, newId = () => crypto.randomUUID() } = options;
   if (store.get().pairing?.accountId !== accountId) {
     if (!options.begin) return "other-account";
     if (!store.commit((set) => pair(set, accountId, newId()))) return "storage";
   }
   const pairingId = store.get().pairing?.id;
-  if (!store.commit((set) => retryHeld(set, now()))) return "storage";
+  if (!store.commit((set) => retryHeld(finishTyping(set, now() - TYPING_MS), now()))) return "storage";
 
   let restamps = 0;
   for (;;) {
+    if (isEditing()) return "paused";
     const { pairing } = store.get();
     // Another tab paired this device with another account.
     if (pairing === undefined || pairing.id !== pairingId) return "account-changed";
@@ -51,9 +54,13 @@ export const runSync = async (options: RunOptions): Promise<SyncOutcome> => {
         if (!store.commit((set) => (set.pairing?.id === pairingId ? applyPage(set, batch, result.page, now()) : set))) return "storage";
         if (!result.page.more && waitingCount(store.get()) === 0) return "done";
         break;
-      case "entry-refused":
-        if (!store.commit((set) => refuse(set, result.entry, result.reason))) return "storage";
+      case "entry-refused": {
+        const { kind, id, hlc } = result.entry;
+        const sent = batch.changes.find((entry) => entry.kind === kind && entry.id === id && entry.hlc === hlc);
+        if (sent === undefined) return "server";
+        if (!store.commit((set) => refuse(set, sent, result.reason))) return "storage";
         break;
+      }
       case "conflicting-version":
         restamps += 1;
         if (restamps > MAX_RESTAMPS) return "server";

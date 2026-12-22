@@ -7,13 +7,15 @@ import { createAccountClient } from "../auth/client";
 import { createNativeFetch, nativeClientOptions } from "../auth/native";
 import { useSessionStore, type SessionState } from "../state/session";
 import { useSettingsStore, type GasDefinition, type SettingsSnapshot } from "../state/settings";
+import { following } from "../state/sharedStorage";
 import { keepGas } from "../utils/keptGas";
 import { isNativeApp } from "../utils/platform";
 import { CALL_TIMEOUT_MS, createSyncCall } from "./call";
 import { historyChanges, settingsChanges } from "./changes";
 import {
+  TYPING_MS,
   change,
-  droppedBlends,
+  finishTyping,
   gasesOf,
   historyOf,
   recordsFrom,
@@ -29,7 +31,8 @@ import { browserLock, createSyncService, type SyncStatus } from "./service";
 import { useSyncStore, type SyncView } from "./status";
 import { RECORDS_KEY, openRecords } from "./store";
 import { SETTINGS, canonical, patchFor } from "./values";
-import { changesWhileOff } from "./whileOff";
+import { convertInputs } from "./units";
+import { changesWhileOff, replay } from "./whileOff";
 
 type Inputs = Pick<SessionState, "standardBlend" | "topOff" | "multiGas">;
 
@@ -112,9 +115,10 @@ export const startSync = (): void => {
   let isBehind = false;
   const isVisible = (): boolean => document.visibilityState === "visible";
 
-  /** Shows the records in the app's state, unless Settings is open or this tab is out of view. */
+  /** Shows the records in the app's state, unless Settings is open, here or in another tab, or this tab is out of view. */
   const show = (atStart = false): void => {
-    if (!atStart && (editing || !isVisible())) {
+    const isTyping = Object.values(records.get().records).some(({ typing }) => typing !== undefined && typing > Date.now() - TYPING_MS);
+    if (!atStart && (editing || isTyping || !isVisible())) {
       isBehind = true;
       return;
     }
@@ -123,15 +127,17 @@ export const startSync = (): void => {
     const settings = useSettingsStore.getState();
     const session = useSessionStore.getState();
     const gases = gasesOf(set);
-    const history = historyOf(set);
+    const history = historyOf(set, Date.now());
     applying = true;
     try {
-      if (canonical(gases) !== canonical(settings.customGases)) {
-        useSessionStore.setState(keepInputs(session, settings.customGases, gases));
-        useSettingsStore.setState({ customGases: gases });
-      }
-      if (canonical(history) !== canonical(session.standardBlendHistory)) useSessionStore.setState({ standardBlendHistory: history });
-      if (atStart) showSettings();
+      following(() => {
+        if (canonical(gases) !== canonical(settings.customGases)) {
+          useSessionStore.setState(keepInputs(session, settings.customGases, gases));
+          useSettingsStore.setState({ customGases: gases });
+        }
+        if (canonical(history) !== canonical(session.standardBlendHistory)) useSessionStore.setState({ standardBlendHistory: history });
+        showSettings(!atStart);
+      });
     } catch {
       // Only the copy in the older keys could not be saved. The records are.
     } finally {
@@ -139,9 +145,17 @@ export const startSync = (): void => {
     }
   };
 
-  const showSettings = (): void => {
-    const wanted = Object.keys(SETTINGS).map((id) => patchFor(id, settingInUse(records.get(), id)));
-    useSettingsStore.setState(Object.assign({}, ...wanted) as Partial<SettingsSnapshot>);
+  /**
+   * The settings this device goes by. The person chose them, here or in another tab. What came from
+   * another device is not among them until they take it. When a unit changes, the inputs change with it.
+   */
+  const showSettings = (convert: boolean): void => {
+    const before = useSettingsStore.getState();
+    const wanted = Object.entries(SETTINGS).filter(([id, { read }]) => canonical(settingInUse(records.get(), id)) !== canonical(read(before)));
+    if (wanted.length === 0) return;
+    const patch = Object.assign({}, ...wanted.map(([id]) => patchFor(id, settingInUse(records.get(), id)))) as Partial<SettingsSnapshot>;
+    if (convert) useSessionStore.setState(convertInputs(useSessionStore.getState(), before, { ...before, ...patch }));
+    useSettingsStore.setState(patch);
   };
 
   const records = openRecords(
@@ -160,7 +174,7 @@ export const startSync = (): void => {
   );
 
   const { changes, taken } = changesWhileOff();
-  if (changes.length === 0 || records.commit((set) => change(set, changes, Date.now()))) taken();
+  if (changes.length === 0 || records.commit((set) => replay(set, changes, Date.now()))) taken();
   records.update((set) => retryHeld(set, Date.now()));
   show(true);
 
@@ -171,19 +185,20 @@ export const startSync = (): void => {
     session: () => client.session(),
     exclusive: browserLock,
     onStatus: ({ running, outcome }: SyncStatus) => useSyncStore.setState({ running, outcome }),
-    mayRun: () => isVisible() && !editing
+    mayRun: () => isVisible() && !editing,
+    isEditing: () => editing
   });
 
   const record = (made: readonly LocalChange[]): void => {
     if (made.length === 0) return;
-    records.update((set) => change(set, made, Date.now()));
+    records.update((set) => change(set, made, Date.now(), editing));
     service.changed();
   };
   useSettingsStore.subscribe((after, before) => {
     if (!applying) record(settingsChanges(after, before));
   });
   useSessionStore.subscribe((after, before) => {
-    if (!applying) record(historyChanges(after.standardBlendHistory, before.standardBlendHistory, () => droppedBlends(records.get())));
+    if (!applying) record(historyChanges(after.standardBlendHistory, before.standardBlendHistory));
   });
 
   const catchUp = (): void => {
@@ -202,19 +217,13 @@ export const startSync = (): void => {
   useSyncStore.setState({
     begin: (accountId) => void service.begin(accountId),
     now: () => void service.now(),
-    takeSettings: () => {
-      records.update(takeSettings);
-      applying = true;
-      try {
-        showSettings();
-      } finally {
-        applying = false;
-      }
-    },
+    takeSettings: () => records.update(takeSettings),
     setEditing: (next) => {
       if (editing === next) return;
       editing = next;
-      if (!editing) catchUp();
+      if (editing) return;
+      records.update((set) => finishTyping(set, Date.now()));
+      catchUp();
     }
   });
   service.returned();

@@ -30,9 +30,11 @@ describe("the top-off gas of a reopened blend", () => {
     for (const gases of [[{ ...bank, o2: 32 }], []]) expect(resolveHistoryGas(entry, gases).gas).toMatchObject({ id: "kept:bank", o2: 36 });
   });
 
-  test("is missing when an older entry does not say its mix", () => {
+  test("is missing, or one to check, when an older entry does not say its mix", () => {
     const older = { ...entry, topGasO2: undefined, topGasHe: undefined };
-    expect(resolveHistoryGas(older, [])).toEqual({ isMissing: true });
-    expect(resolveHistoryGas(older, [bank])).toEqual({ isMissing: false });
+    expect(resolveHistoryGas(older, [])).toEqual({ isMissing: true, isUnsure: false });
+    expect(resolveHistoryGas(older, [bank])).toEqual({ isMissing: false, isUnsure: true });
+    const air = { id: "air", name: "Air", o2: 21, he: 0 };
+    expect(resolveHistoryGas({ ...older, topGasId: "air" }, [air])).toEqual({ isMissing: false, isUnsure: false });
   });
 });

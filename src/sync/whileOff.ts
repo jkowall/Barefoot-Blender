@@ -6,14 +6,17 @@
 import { useSessionStore } from "../state/session";
 import { useSettingsStore } from "../state/settings";
 import { historyChanges, settingsChanges } from "./changes";
-import type { LocalChange } from "./records";
+import { change, type LocalChange, type RecordSet } from "./records";
 
 const CHANGES_KEY = "barefoot-blender-records-while-off";
 
-const read = (): LocalChange[] => {
+/** With the time it was made: an edit from last week must not win over one made elsewhere since. */
+type ListedChange = LocalChange & { at: number };
+
+const read = (): ListedChange[] => {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(CHANGES_KEY) ?? "[]");
-    return Array.isArray(value) ? (value as LocalChange[]) : [];
+    return Array.isArray(value) ? (value as ListedChange[]) : [];
   } catch {
     return [];
   }
@@ -22,17 +25,21 @@ const read = (): LocalChange[] => {
 export const listChangesWhileOff = (): void => {
   const add = (changes: readonly LocalChange[]): void => {
     if (changes.length === 0) return;
-    const isReplaced = ({ kind, id }: LocalChange): boolean => changes.some((change) => change.kind === kind && change.id === id);
-    localStorage.setItem(CHANGES_KEY, JSON.stringify([...read().filter((change) => !isReplaced(change)), ...changes]));
+    const at = Date.now();
+    const isReplaced = (listed: LocalChange): boolean =>
+      changes.some((made) => made.kind === listed.kind && ("clear" in made || (!("clear" in listed) && made.id === listed.id)));
+    localStorage.setItem(CHANGES_KEY, JSON.stringify([...read().filter((listed) => !isReplaced(listed)), ...changes.map((made) => ({ ...made, at }))]));
   };
   useSettingsStore.subscribe((after, before) => add(settingsChanges(after, before)));
-  useSessionStore.subscribe((after, before) =>
-    add(historyChanges(after.standardBlendHistory, before.standardBlendHistory, () => []))
-  );
+  useSessionStore.subscribe((after, before) => add(historyChanges(after.standardBlendHistory, before.standardBlendHistory)));
 };
 
+/** Takes in the changes made while sync was off, in their order and with their own times. */
+export const replay = (set: RecordSet, changes: readonly ListedChange[], now: number): RecordSet =>
+  changes.reduce((next, { at, ...made }) => change(next, [made], Math.min(at, now)), set);
+
 /** The changes made while sync was off, once: `taken` forgets them after they are saved. */
-export const changesWhileOff = (): { changes: LocalChange[]; taken: () => void } => ({
+export const changesWhileOff = (): { changes: ListedChange[]; taken: () => void } => ({
   changes: read(),
   taken: () => localStorage.removeItem(CHANGES_KEY)
 });

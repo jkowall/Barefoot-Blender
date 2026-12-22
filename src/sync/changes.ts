@@ -1,5 +1,5 @@
 /** What the person changed, read from the app's state before and after. */
-import type { StandardBlendHistoryEntry } from "../state/session";
+import { CLEARED_HISTORY, type StandardBlendHistoryEntry } from "../state/session";
 import type { SettingsSnapshot } from "../state/settings";
 import type { LocalChange } from "./records";
 import { SETTINGS, canonical } from "./values";
@@ -20,18 +20,17 @@ export const settingsChanges = (after: SettingsSnapshot, before: SettingsSnapsho
   return [...changes, ...[...earlier.keys()].map((id): LocalChange => ({ kind: "gas", id, deleted: true }))];
 };
 
-/** `dropped` gives the entries that fell off the end earlier: clearing the history deletes those too. */
 export const historyChanges = (
   after: readonly StandardBlendHistoryEntry[],
-  before: readonly StandardBlendHistoryEntry[],
-  dropped: () => readonly string[]
+  before: readonly StandardBlendHistoryEntry[]
 ): LocalChange[] => {
   if (after === before) return [];
+  // Removing the last entry shown leaves an empty list too, and is not this.
+  if (after === CLEARED_HISTORY) return [{ kind: "blend", clear: true }];
   const known = new Set(before.map(({ id }) => id));
   const added = after.filter(({ id }) => !known.has(id));
   // The oldest entry makes room for a new one. That is no deletion.
   if (added.length > 0) return added.reverse().map(({ id, ...value }) => ({ kind: "blend", id, value }));
   const kept = new Set(after.map(({ id }) => id));
-  const gone = [...known].filter((id) => !kept.has(id));
-  return [...gone, ...(after.length === 0 && gone.length > 0 ? dropped() : [])].map((id) => ({ kind: "blend", id, deleted: true }));
+  return [...known].filter((id) => !kept.has(id)).map((id) => ({ kind: "blend", id, deleted: true }));
 };

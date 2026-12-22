@@ -201,7 +201,8 @@ describe("when it syncs", () => {
       session: session as never,
       exclusive: async (work) => work(),
       onStatus: (status) => statuses.push(status),
-      mayRun
+      mayRun,
+      isEditing: () => !mayRun()
     });
     return { ...made, last: () => statuses[statuses.length - 1] };
   };
@@ -277,5 +278,43 @@ describe("when it syncs", () => {
     sync.returned();
     await vi.advanceTimersByTimeAsync(0);
     expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  test("stops before its next call when Settings opens while it runs, and goes on after", async () => {
+    const store = open();
+    let editing = false;
+    let calls = 0;
+    const call = vi.fn<SyncCall>(async (batch) => {
+      calls += 1;
+      editing = calls === 1;
+      return { kind: "page", page: page(batch.changes.length, [], calls, calls === 1) };
+    });
+    const sync = service(store, call, undefined, () => !editing);
+    await sync.begin("me");
+    expect([calls, sync.last()?.running]).toEqual([1, false]);
+    editing = false;
+    sync.returned();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([calls, sync.last()?.outcome]).toEqual([2, "done"]);
+  });
+
+  test("tries the start again by itself after it failed", async () => {
+    const store = open();
+    let online = false;
+    const session = async () => (online ? signedIn : { ok: false, failure: "offline" });
+    const sync = service(store, vi.fn<SyncCall>(async (batch) => ({ kind: "page", page: page(batch.changes.length) })), session);
+    await sync.begin("me");
+    expect([sync.last()?.outcome, store.get().pairing]).toEqual(["offline", undefined]);
+    online = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect([sync.last()?.outcome, store.get().pairing?.accountId]).toEqual(["done", "me"]);
+  });
+
+  test("sends what was typed long ago in a tab that is gone", async () => {
+    const store = open();
+    store.update((set) => change(set, [gas("one")], NOW - 11 * 60_000, true));
+    const call = vi.fn<SyncCall>(async (batch) => ({ kind: "page", page: page(batch.changes.length) }));
+    await service(store, call).begin("me");
+    expect(call.mock.calls[0][0].changes.map(({ id }) => id)).toEqual(["one"]);
   });
 });

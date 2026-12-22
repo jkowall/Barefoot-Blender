@@ -20,12 +20,12 @@ These stay on the device: the name, appearance, training mode, the safety acknow
 1. **Order comes from a stamp,** a hybrid logical clock (`src/sync/stamp.ts`), never from a date in the record. The later stamp wins.
 2. **A default is not a choice.** Untouched settings and the built-in Bank 36 have no record and are never sent.
 3. **Data from before sync** gets a stamp older than any later change. A value equal to its default counts as untouched. If Bank 36 was removed back then, only that device leaves it out, because another may have made it a gas of its own.
-4. **A deletion is final.** It wins over any later edit. The server removes what it held of the record and takes in no later version.
-5. **History shows the 30 newest entries from all devices.** One that falls off the end is not a deletion and is never sent as one. "Clear history" is, and it also deletes entries that fell off on that device.
-6. **A pull never changes the numbers on screen.**
+4. **A deletion is final.** It wins over any later edit. The server removes what it held of the record and takes in no later version. Deletions made before a device is paired with an account are not sent to that account: they were no decision about its records.
+5. **History shows the 30 newest entries from all devices** and keeps 200, so removing one shows the next. One that falls off the end is not a deletion and is never sent as one. "Clear history" is, and it also deletes the entries that are not shown.
+6. **A pull never changes what the numbers on screen mean.**
    - A gas in use that another device changes or deletes stays selected with its old mix (`src/utils/keptGas.ts`).
-   - Changed settings wait in a notice until the person takes them. Pressure and depth inputs are stored in the display unit, so a unit that changed by itself would turn 3000 PSI into 3000 bar.
-   - Nothing is sent or applied while Settings is open, because a value may be half typed.
+   - Changed settings wait in a notice until the person takes them. Pressure and depth inputs are stored in the display unit, so a unit that changed by itself would turn 3000 PSI into 3000 bar. Taking a unit converts them (`src/sync/units.ts`). A unit changed by hand in Settings converts nothing, as before.
+   - Nothing is sent or applied while Settings is open, because a value may be half typed. A record changed there is marked `typing` until Settings closes, so another tab does not send it either.
 7. **What can't be used is held, counted, and shown:** a value that fails its check, one from a newer version, or one dated more than a day ahead. Held records are tried again at each start and sync.
 
 ## Storage
@@ -34,11 +34,11 @@ All synced records are in one `localStorage` key, `barefoot-blender-records` (`s
 
 - **Why one key:** `localStorage` saves one key whole or not at all. Whether a record still waits to be sent is a field of the record, so a change and its note can't be saved apart. A pulled page and the place read up to are one write too.
 - **Why not IndexedDB:** it can only be read asynchronously. The calculators read settings before the first render, and would show defaults first or need a loading screen. A change made just before a tab closes could be lost.
-- **Two tabs:** a tab reads the key and merges before each write. If two write at the same moment, the one whose change was lost still holds it and writes it back.
+- **Two tabs:** a tab reads the key and merges before each write. If two write at the same moment, the one whose change was lost still holds it and writes it back. Both tabs go by the same settings. The settings and session keys are saved field by field (`src/state/sharedStorage.ts`), so a tab puts nothing old over what was typed in the other.
 - **No space:** if a page doesn't fit, nothing of it is applied and the next sync asks for it again.
 - **The older keys** (`barefoot-blender-settings`, `barefoot-blender-session`) are still written, so an earlier version of the app finds everything.
 
-If sync is switched off again after being on, a device with synced records lists its changes in `barefoot-blender-records-while-off`, and a later version with sync takes them in.
+If sync is switched off again after being on, a device with synced records lists its changes in `barefoot-blender-records-while-off`, with the time of each, and a later version with sync takes them in as made then.
 
 ## One Call
 
@@ -61,6 +61,7 @@ A device syncs at start, 5 seconds after a change, when it returns to view or on
 | `src/sync/store.ts` | The one key, and two tabs |
 | `src/sync/call.ts`, `run.ts`, `service.ts` | One call, one sync, and when to sync |
 | `src/sync/index.ts` | Joins the records to the settings and session stores |
+| `src/sync/units.ts` | Converts the entered numbers to a new unit |
 | `src/sync/words.ts` | All of its wording |
 
 ## Adding a Setting

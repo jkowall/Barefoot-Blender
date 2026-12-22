@@ -44,7 +44,7 @@ export const SYNC = {
   unsentKinds: { setting: "Setting", gas: "Gas", blend: "Blend" } as Readonly<Record<string, string>>,
   offeredTitle: "Your settings changed on another device",
   offeredBody:
-    "This device still uses the first value of each. Numbers you have already entered stay as they are, so check them if a unit changes.",
+    "This device still uses the first value of each. If a pressure or depth unit changes, the numbers you have entered are converted to it.",
   offeredChange: (label: string, from: string, to: string) => `${label}: ${from} to ${to}`,
   take: "Use the new settings"
 } as const;
