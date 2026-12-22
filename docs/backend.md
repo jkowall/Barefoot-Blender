@@ -78,6 +78,7 @@ Any app can start a sign-in with a secret of its own, and the person would see t
 
 - iOS (Universal Links) and Android (App Links) each read a file under `https://link.trimix-blender.com/.well-known/`. It names the app and who signed it. `worker/appLinks.ts` serves both files.
 - The host differs from the website's because both systems keep a link in the browser when it leads to the host the browser is already on.
+- Chrome on Android also asks the server for the address when it opens the app, so the code reaches the Worker. Keep request URLs out of its logs.
 - If the phone doesn't open the app, the address shows a short page that says to try again. The code is not used up, and no other app gets it.
 - **What's left:** Android 11 and earlier can offer a choice of apps for an address when Blender isn't installed or verified. Another app that claims the address would be in that list. iOS never offers it. Android 12 and later doesn't either, unless the person has chosen that app for the address in the phone's settings.
 

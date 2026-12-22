@@ -78,6 +78,19 @@ describe("sign-in in the iOS and Android apps", () => {
     expect(plugins.request).not.toHaveBeenCalled();
   });
 
+  it("redeems a return once when the phone delivers it twice at the same time", async () => {
+    await startNativeSignIn("apple");
+    const twice = [finishNativeSignIn(`${RETURN}code=C`), finishNativeSignIn(`${RETURN}code=C`)];
+    expect(await Promise.all(twice)).toEqual(["signed-in", null]);
+    expect(plugins.request).toHaveBeenCalledTimes(1);
+    // A failure must not block the next sign-in.
+    await startNativeSignIn("apple");
+    plugins.get.mockRejectedValueOnce(new Error("Keychain error -25308"));
+    await finishNativeSignIn(`${RETURN}code=C`).catch(() => undefined);
+    await startNativeSignIn("apple");
+    expect(await finishNativeSignIn(`${RETURN}code=C`)).toBe("signed-in");
+  });
+
   it("passes on why a sign-in did not finish, but believes no success without a code", async () => {
     for (const [outcome, shown] of [["cancelled", "cancelled"], ["signed-in", "failed"], ["linked", "failed"], ["other", "failed"]]) {
       await startNativeSignIn("apple");

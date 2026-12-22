@@ -140,11 +140,7 @@ const redeem = async (code: string, pending: Pending): Promise<AccountOutcome> =
   }
 };
 
-/**
- * Finishes the sign-in an address came back with, or null for an address that is not one, or for one
- * this app did not start.
- */
-export const finishNativeSignIn = async (url: string): Promise<AccountOutcome | null> => {
+const finish = async (url: string): Promise<AccountOutcome | null> => {
   if (!url.startsWith(RETURN_ADDRESS)) return null;
   const pending = await readPending();
   if (pending === null) return null;
@@ -155,6 +151,19 @@ export const finishNativeSignIn = async (url: string): Promise<AccountOutcome | 
   const outcome = query.get("outcome");
   // An address can be opened by anyone, so it cannot claim a success on its own.
   return isAccountOutcome(outcome) && outcome !== "signed-in" && outcome !== "linked" ? outcome : "failed";
+};
+
+let earlier: Promise<unknown> = Promise.resolve();
+
+/**
+ * Finishes the sign-in an address came back with, or null for an address that is not one, or for one
+ * this app did not start. One at a time: Android can deliver the same return twice when it starts the
+ * app, and the second must find the sign-in taken instead of redeeming the code again.
+ */
+export const finishNativeSignIn = (url: string): Promise<AccountOutcome | null> => {
+  const result = earlier.then(() => finish(url));
+  earlier = result.catch(() => undefined);
+  return result;
 };
 
 /**
