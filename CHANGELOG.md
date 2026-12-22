@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Profile Menu**: A round button in the header opens a menu with Settings and Support. It shows your initials once you add an optional name in Settings. The name stays on the device.
+- **App Switcher**: The menu lists the three Barefoot apps by their badges. From 900 px wide they have their own nine-dot button. The others open in a new tab, and no record goes from one app to another.
+
+### Changed
+
+- **Settings Button**: Settings moved from the header into the profile menu.
+
 ### Fixed
 
 - **Standard Blend Bleed Search**: Standard Blend now finds a bleed-down plan whenever one exists. The search halved the start pressure and assumed that keeping less start gas always helps, but with a top-off gas richer in O2 than the target, keeping too little leaves the top-off too rich. 3500 psi of Air to 25/0 at 3000 psi with an EAN32 bank reported "Bleed-down required" with no plan; it now bleeds to 2848.1 psi and adds 151.9 psi of oxygen. Oxygen, Helium, and heliox top-off gases now also get a bleed plan when the start holds more nitrogen than the target needs: 3000 psi of Air to 32/0 with Oxygen bleeds to 2582.3 psi and adds 417.7 psi of oxygen. A start that already holds the target mix bleeds to exactly the target pressure, and an invalid mix such as 60/50 now shows its mix error when the start is above the target pressure. Max Target Without Helium checks its answer with the same planner, so it now answers these cases too instead of reporting that the target needs helium. Plans that already worked are unchanged.

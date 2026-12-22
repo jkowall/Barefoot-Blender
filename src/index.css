@@ -184,7 +184,7 @@ textarea {
   }
 
   .app-brand {
-    flex: 1 1 100%;
+    flex: 1 1 0;
     gap: 12px;
     min-width: 0;
   }
@@ -204,10 +204,6 @@ textarea {
   .app-subtitle {
     font-size: 0.86rem;
     line-height: 1.25;
-  }
-
-  .app-actions {
-    flex: 1 1 100%;
   }
 
   .settings-button {

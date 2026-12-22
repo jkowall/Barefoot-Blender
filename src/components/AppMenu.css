@@ -1,0 +1,112 @@
+/* The menu buttons in the header, and the parts of the menu the shared package leaves to each app. */
+.app-menu-button {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--bf-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.app-avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--bf-accent-ink);
+  background: var(--bf-accent);
+  font-family: var(--bf-font-display);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.app-avatar.large {
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
+}
+
+.app-menu-who {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: var(--bf-space-4);
+}
+
+.app-menu-name,
+.app-menu-add-name {
+  min-width: 0;
+  margin: 0;
+  color: var(--bf-text);
+  font-family: var(--bf-font-display);
+  font-size: var(--bf-text-lg);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.app-menu-add-name {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.app-menu-heading {
+  margin: 0;
+  font-size: var(--bf-text-base);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.bf-menu__foot .app-menu-heading {
+  margin-bottom: var(--bf-space-2);
+}
+
+/* The app switcher's own panel has a heading in the bar, level with the close button. */
+.bf-menu__head > .app-menu-heading {
+  line-height: 48px;
+}
+
+.app-menu-note {
+  margin: var(--bf-space-3) 0 0;
+  color: var(--bf-text-muted);
+  font-size: var(--bf-text-sm);
+  line-height: 1.4;
+}
+
+@media (hover: hover) {
+  .app-menu-button:hover {
+    background: var(--bf-surface-2);
+  }
+}
+
+/* Under the header's buttons, which end where the app's 960 px column does, not at the window's edge. */
+@media (min-width: 600px) {
+  dialog.bf-menu {
+    --bf-menu-top: 100px;
+    margin-right: max(16px, env(safe-area-inset-right), calc((100vw - 960px) / 2 + 16px));
+  }
+}
+
+/* The app switcher's panel has no items, so it needs no room or line for them. */
+.bf-menu__list:empty {
+  display: none;
+}
+
+.bf-menu__list:empty + .bf-menu__foot {
+  border-top: 0;
+}

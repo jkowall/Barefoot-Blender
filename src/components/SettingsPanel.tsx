@@ -1,4 +1,4 @@
-import { useState, type JSX } from "react";
+import { useEffect, useId, useRef, useState, type JSX } from "react";
 import {
   useSettingsStore,
   type GasDefinition,
@@ -7,6 +7,7 @@ import {
   type PressureUnit,
   type TemperatureUnit
 } from "../state/settings";
+import { PROFILE_NAME_MAX_LENGTH, useProfileStore } from "../state/profile";
 import { formatPercentage } from "../utils/format";
 import { GAS_NAME_MAX_LENGTH, sanitizeGasName } from "../utils/gasNames";
 import { NumberInput } from "./NumberInput";
@@ -18,13 +19,25 @@ const temperatureUnits: TemperatureUnit[] = ["f", "c"];
 const gasModels: GasModel[] = ["gerg2008", "ideal"];
 
 type SettingsPanelProps = {
+  /** Starts in the name field, for "Add your name" in the menu. */
+  focusName?: boolean;
   onClose: () => void;
   onReportBug: () => void;
 };
 
-const SettingsPanel = ({ onClose, onReportBug }: SettingsPanelProps): JSX.Element => {
+const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPanelProps): JSX.Element => {
   const settings = useSettingsStore();
   const [activeTab, setActiveTab] = useState<"general" | "gases" | "pricing" | "about">("general");
+  const name = useProfileStore((state) => state.name);
+  const setName = useProfileStore((state) => state.setName);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const nameId = useId();
+
+  // An effect, not autoFocus: the menu is still a modal dialog while this mounts, and gives the focus
+  // back to its own button when it closes.
+  useEffect(() => {
+    if (focusName) nameRef.current?.focus();
+  }, [focusName]);
 
   const {
     setPressureUnit,
@@ -89,7 +102,25 @@ const SettingsPanel = ({ onClose, onReportBug }: SettingsPanelProps): JSX.Elemen
         <div className="settings-content-scroll">
           {activeTab === "general" && (
             <>
-              <div className="section-title">Units</div>
+              <div className="section-title">You</div>
+              <div className="field">
+                <label htmlFor={nameId}>Name (optional)</label>
+                <input
+                  aria-describedby={`${nameId}-hint`}
+                  autoComplete="name"
+                  id={nameId}
+                  maxLength={PROFILE_NAME_MAX_LENGTH}
+                  ref={nameRef}
+                  type="text"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </div>
+              <div className="table-note" id={`${nameId}-hint`}>
+                Your initials show on the menu button. Your name stays on this device and is never synced or sent.
+              </div>
+
+              <div className="section-title" style={{ marginTop: 16 }}>Units</div>
               <div className="grid two">
                 <SelectInput
                   label="Pressure"

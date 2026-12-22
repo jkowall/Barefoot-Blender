@@ -31,6 +31,10 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["logo.png", "logo-512.png", "logo-192.png", "logo-64.png"],
+      workbox: {
+        // The default, plus the app switcher's badges, so the menu is complete offline.
+        globPatterns: ["**/*.{js,css,html}", "assets/*.webp"]
+      },
       manifest: {
         name: "Barefoot Blender",
         short_name: "Blender",
