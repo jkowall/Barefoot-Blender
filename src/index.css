@@ -873,3 +873,20 @@
 .grid.long-units {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
+
+/* The header scrolls away on phones, so this keeps content from running under the clock. */
+body::before {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: env(safe-area-inset-top);
+  background: var(--bf-stage);
+  content: "";
+}
+
+/* barefoot-design's sheets don't leave room for the clock (true in 0.1.0 and 0.2.0). */
+.bf-dialog:not(.bf-dialog--inline) {
+  max-height: calc(100svh - var(--bf-space-8) - env(safe-area-inset-top));
+}
