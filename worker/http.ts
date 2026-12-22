@@ -1,12 +1,14 @@
 /** Response, cookie, and request-origin helpers for the API. */
 
 /** Headers on every API response. `public/_headers` covers static assets only, not Worker responses. */
-const API_HEADERS: Readonly<Record<string, string>> = {
+export const API_HEADERS: Readonly<Record<string, string>> = {
   "cache-control": "no-store",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "x-frame-options": "DENY",
   "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  // The same as in public/_headers. Browsers ignore it over plain HTTP.
+  "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
 };
 
 export function json(body: unknown, status = 200, extraHeaders: HeadersInit = {}): Response {

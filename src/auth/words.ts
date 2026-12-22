@@ -71,7 +71,7 @@ export const OUTCOME_MESSAGES: Readonly<Record<AccountOutcome, { readonly tone: 
 export const ACTION_MESSAGES = {
   signedOut: "Signed out of Blender in this browser. What is on this device stays.",
   sessionEnded: "The session is ended.",
-  unlinked: (provider: string) => `${provider} is unlinked.`,
+  unlinked: (provider: string) => `${provider} is unlinked. Whoever signed in with it before stays signed in until that session ends. You can end it in the list.`,
   deleted: "The account is deleted. What is on this device stays.",
 } as const;
 

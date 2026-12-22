@@ -204,6 +204,28 @@ describe("routing and switches", () => {
     const browser = new Browser();
     expect((await browser.request("/api/nope")).status).toBe(404);
     expect((await browser.request("/api/auth/facebook/start")).status).toBe(404);
+    for (const path of ["/api/auth/session/x", "/api/auth/google/start/x", "/api/account/sessions/x/y"]) {
+      expect((await browser.request(path)).status).not.toBe(200);
+      expect((await browser.request(path)).status).not.toBe(302);
+    }
+  });
+
+  it("has no accounts on any address but the app's own", async () => {
+    const at = (path: string) => handle(new Request(`https://preview.example${path}`), makeEnv(), { now: () => clock, fetch: fakeFetch });
+    expect(await (await at("/api/health")).json()).toMatchObject({ accounts: false });
+    expect((await at("/api/auth/session")).status).toBe(503);
+    expect((await at("/api/auth/google/start")).headers.get("location")).toBe("/?account=unavailable");
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM oauth_transactions").get()).toEqual({ n: 0 });
+  });
+
+  it("limits account requests before it looks anything up", async () => {
+    const keys: string[] = [];
+    const limiter = { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: false }; } };
+    const refuse = { prepare: () => { throw new Error("looked up"); }, batch: () => { throw new Error("looked up"); } };
+    const browser = new Browser(makeEnv({ ACCOUNT_LIMITER: limiter, DB: refuse }));
+    const response = await browser.request("/api/auth/session", { headers: { "cf-connecting-ip": "192.0.2.1" } });
+    expect([response.status, await response.json(), keys]).toEqual([429, { error: "rate-limited" }, ["account:192.0.2.1"]]);
+    expect((await browser.request("/api/account", { method: "DELETE" })).status).toBe(429);
   });
 });
 
@@ -215,7 +237,11 @@ describe("Google sign-in", () => {
     expect(url.searchParams.get("scope")).toBe("openid");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/google/callback`);
-    expect(start.headers.get("set-cookie")).toMatch(/^__Host-blender_oauth=.*Secure; HttpOnly; SameSite=None/);
+    expect(start.headers.get("set-cookie")).toMatch(/^__Host-blender_oauth=.*Secure; HttpOnly; SameSite=Lax/);
+    expect(start.headers.get("x-frame-options")).toBe("DENY");
+    // Apple comes back with a cross-site POST.
+    const apple = await new Browser().request("/api/auth/apple/start");
+    expect(apple.headers.get("set-cookie")).toMatch(/^__Host-blender_oauth=.*SameSite=None/);
   });
 
   it("creates an account, sets a session cookie, and reports who is signed in", async () => {

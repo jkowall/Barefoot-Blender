@@ -34,6 +34,8 @@ export interface Env {
   readonly DB: D1Database;
   /** Optional: absent in tests and local development without the binding. */
   readonly AUTH_LIMITER?: RateLimit;
+  /** Optional, like AUTH_LIMITER. */
+  readonly ACCOUNT_LIMITER?: RateLimit;
 
   /** The app's own origin, such as https://trimix-blender.com. Redirect URIs derive from it. */
   readonly APP_ORIGIN: string;

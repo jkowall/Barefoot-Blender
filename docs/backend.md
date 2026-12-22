@@ -55,13 +55,15 @@ Native builds (`npm run build:native`, which every mobile script uses) never inc
 - **Writes:** each needs `Origin` to equal `APP_ORIGIN`, and an `X-Blender-Session` header naming the session the screen showed. Another tab may have signed in to a different account since.
 - **Cookies are never cleared.** A late answer could otherwise sign out a newer session. Signing out deletes the row.
 - **Service worker:** `navigateFallbackDenylist` keeps `/api/` out of the app shell. Without it, sign-in breaks for everyone who has visited before.
+- **One address:** accounts answer only on `APP_ORIGIN`. Branch previews and a `workers.dev` address use the same database, so there every account request is refused as if sign-in were off.
+- **Limits:** per client IP, 20 sign-in steps of each kind and 120 other account requests a minute.
 - **Logs:** invocation logs stay off, because a callback URL carries a sign-in code.
 
 ## Turning It On
 
 These steps are the owner's. Each changes production.
 
-1. Confirm rate-limit namespace `1003` is unused in the Cloudflare account.
+1. Confirm rate-limit namespaces `1003` and `1007` are unused in the Cloudflare account.
 2. Apply the migration: `npx wrangler d1 migrations apply barefoot-choptima --remote`. Check that it lists only this repository's files.
 3. Google Cloud: create a web client in the project Choptima uses, with redirect URI `https://trimix-blender.com/api/auth/google/callback`. Put its ID in `GOOGLE_CLIENT_ID`.
 4. Apple: create Services ID `com.trimixblender.barefootblender.web` under the same developer team, with domain `trimix-blender.com` and return URL `https://trimix-blender.com/api/auth/apple/callback`. The team must match Choptima's, or Apple gives the same person a different ID in each app.
@@ -81,4 +83,5 @@ For the whole flow, put `APP_ORIGIN=http://localhost:8787`, `AUTH_ENABLED=true`,
 
 - Sign-in for the iOS and Android apps.
 - Whether Apple requires its token to be revoked when an account is deleted.
-- Whether the app is also served on a `workers.dev` address. Sign-in would not complete there.
+- Sessions carry no app name, because Choptima's table has no column for it. So a session from one app works in all three, and the list can't say which app each is from. This needs a migration in Choptima.
+- Deleting the account needs only a session, not a fresh sign-in, as in Choptima. A stolen session could delete it.

@@ -12,7 +12,7 @@
  * scope at all. The account is the provider's subject ID and nothing else.
  */
 import type { Env } from "./env";
-import { verifyIdToken, type VerifyResult } from "./idToken";
+import { PROVIDER_TIMEOUT_MS, verifyIdToken, type VerifyResult } from "./idToken";
 
 export type ProviderName = "google" | "apple";
 
@@ -87,6 +87,7 @@ export async function googleIdentity(
   try {
     const response = await fetcher(GOOGLE.tokenUrl, {
       method: "POST",
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: new URLSearchParams({
         grant_type: "authorization_code",
