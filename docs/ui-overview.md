@@ -88,6 +88,6 @@ Actions are persisted immediately through the Zustand store; closing the panel h
 
 Designer/developer notes:
 - Colors, fonts, type sizes and controls come from the `barefoot-design` package, shared by the Barefoot apps. `src/index.css` holds only Blender's layout and uses the `--bf-*` tokens, never raw colors.
-- `data-app="blender"` on `<html>` picks Blender's accent; `data-theme` is `dark` or `light-hc` (Sunlight), set by `src/utils/appearance.ts`.
+- `data-app="blender"` on `<html>` picks Blender's accent; `data-theme` is `dark` or `light-hc` (Sunlight), set by `src/utils/appearance.ts`, which also sets the phone's status bar icons to match in the native apps.
 - The fonts are precached by the service worker so they load offline.
 - Buttons and inputs are intentionally large to improve touch accuracy.
