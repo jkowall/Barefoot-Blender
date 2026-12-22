@@ -507,7 +507,7 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
       const runningPsi = stopPressures[index];
       if (step.kind === "bleed") {
         return (
-          <li key={step.kind}>
+          <li key={step.kind} className="bleed-step">
             {index + 1}. BLEED tank down to {formatPressure(runningPsi, settings.pressureUnit)}
             <span className="result-step-total">{"->"} Tank @ {formatPressure(runningPsi, settings.pressureUnit)}</span>
           </li>
