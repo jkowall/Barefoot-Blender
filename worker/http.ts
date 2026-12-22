@@ -22,6 +22,38 @@ export function error(status: number, code: string, extraHeaders: HeadersInit = 
   return json({ error: code }, status, extraHeaders);
 }
 
+/** A small page of the Worker's own. `body` is markup, so nothing from a request may go into it unescaped. */
+export function page(title: string, body: string, status = 200): Response {
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+:root { color-scheme: light dark; }
+body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 24px; padding: 24px; box-sizing: border-box; font: 18px/1.5 system-ui, sans-serif; text-align: center; background: Canvas; color: CanvasText; }
+h1 { margin: 0; font-size: 24px; }
+p { margin: 0; }
+a { display: block; padding: 16px 24px; border: 2px solid; border-radius: 12px; color: inherit; font-weight: 600; text-decoration: none; }
+</style>
+</head>
+<body>
+<h1>Barefoot Blender</h1>
+${body}
+</body>
+</html>
+`;
+  return new Response(html, {
+    status,
+    headers: {
+      ...API_HEADERS,
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+
 /** A 303 redirect back into the app, carrying any cookies to set. */
 export function redirect(location: string, cookies: readonly string[] = []): Response {
   const headers = new Headers(API_HEADERS);

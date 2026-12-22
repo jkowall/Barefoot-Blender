@@ -12,8 +12,11 @@ import { startUrl, type FetchLike } from "./client";
 import { isAccountOutcome, type AccountOutcome, type Provider } from "./types";
 
 const API = "https://trimix-blender.com/api";
-/** Registered in ios/App/App/Info.plist and android/app/src/main/AndroidManifest.xml. */
-const RETURN_ADDRESS = "com.trimixblender.barefootblender://account?";
+/**
+ * The phone opens this only in the app its owner signed (worker/appLinks.ts). Registered in
+ * ios/App/App/App.entitlements and android/app/src/main/AndroidManifest.xml.
+ */
+const RETURN_ADDRESS = "https://link.trimix-blender.com/return?";
 const TOKEN_KEY = "barefoot-blender-account-token";
 const PENDING_KEY = "barefoot-blender-sign-in";
 /** Kept outside the encrypted storage, so it goes when the app is deleted. */

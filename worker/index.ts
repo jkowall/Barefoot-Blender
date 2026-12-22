@@ -5,6 +5,7 @@
  * Sign-in is off unless AUTH_ENABLED is "true", and sync unless SYNC_ENABLED is too (wrangler.jsonc).
  */
 import type { Env } from "./env";
+import { routeAppLinks } from "./appLinks";
 import { authEnabled, routeAuth, type Deps } from "./auth";
 import { error, json } from "./http";
 import { PROVIDER_NAMES } from "./providers";
@@ -18,6 +19,7 @@ const forAddress = (env: Env, url: URL): Env => (url.origin === env.APP_ORIGIN ?
 
 export async function handle(request: Request, bindings: Env, deps: Deps): Promise<Response> {
   const url = new URL(request.url);
+  if (url.origin === bindings.LINK_ORIGIN) return routeAppLinks(bindings, url);
   const env = forAddress(bindings, url);
   if (url.pathname !== "/api" && !url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
   const path = url.pathname.split("/").slice(2).filter((segment) => segment !== "");

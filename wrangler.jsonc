@@ -35,9 +35,15 @@
     "AUTH_ENABLED": "true",
     // Sync also needs accounts to be on. It switches both halves too.
     "SYNC_ENABLED": "true",
-    // Sign-in from the iOS and Android apps. Keep it off until another app can no longer take the
-    // return from the browser ("Before the Apps" in docs/backend.md).
+    // Sign-in from the iOS and Android apps. Keep it off until their return address is live and tried on
+    // real phones ("Before the Apps" in docs/backend.md).
     "NATIVE_AUTH_ENABLED": "false",
+    // The return address, a second custom domain of this Worker, and the apps it opens (worker/appLinks.ts).
+    "LINK_ORIGIN": "https://link.trimix-blender.com",
+    "APPLE_APP_ID": "MG3P8Y5CMV.com.trimixblender.barefootblender",
+    // Empty until the owner adds the SHA-256 fingerprint of Google Play's app signing key. It is public.
+    // Until then Android opens no app. Separate several with commas.
+    "ANDROID_SIGNERS": "",
     // Empty until the owner creates Blender's web client. A provider without its ID is unavailable.
     "GOOGLE_CLIENT_ID": "",
     "APPLE_SERVICES_ID": "com.trimixblender.barefootblender.web"

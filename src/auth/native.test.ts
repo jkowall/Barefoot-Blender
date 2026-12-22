@@ -26,7 +26,7 @@ import { base64UrlEncode } from "../../worker/encoding";
 import { createAccountClient } from "./client";
 import { finishNativeSignIn, nativeClientOptions, startNativeSignIn } from "./native";
 
-const RETURN = "com.trimixblender.barefootblender://account?";
+const RETURN = "https://link.trimix-blender.com/return?";
 const token = (): string | undefined => stored.get("barefoot-blender-account-token");
 const client = createAccountClient(nativeClientOptions);
 
@@ -71,6 +71,8 @@ describe("sign-in in the iOS and Android apps", () => {
     expect(await finishNativeSignIn(`${RETURN}code=C`)).toBeNull();
     expect(await finishNativeSignIn("https://trimix-blender.com/?account=signed-in")).toBeNull();
     await startNativeSignIn("apple");
+    expect(await finishNativeSignIn("com.trimixblender.barefootblender://account?code=C")).toBeNull();
+    expect(await finishNativeSignIn("https://link.trimix-blender.com.evil.example/return?code=C")).toBeNull();
     await finishNativeSignIn(`${RETURN}outcome=cancelled`);
     expect(await finishNativeSignIn(`${RETURN}code=C`)).toBeNull();
     expect(plugins.request).not.toHaveBeenCalled();
