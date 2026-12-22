@@ -48,7 +48,7 @@ type AppMenuProps = {
 const AppMenu = ({ onOpenSettings, onOpenAccount, onAddName }: AppMenuProps): JSX.Element => {
   const name = useProfileStore((state) => state.name).trim();
   const sync = useSyncStore();
-  const accountLine = menuLine(sync);
+  const accountLine = __SYNC__ ? menuLine(sync) : "Sign in, or manage your account";
   const attention = __SYNC__ && needsAttention(sync);
   const isWide = useIsWide();
   const [open, setOpen] = useState<"profile" | "apps" | null>(null);

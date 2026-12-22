@@ -21,6 +21,8 @@ Blender, Choptima, and Planner share one Barefoot account, so they share Choptim
 - **The Worker** reads it at run time. While it is off, account endpoints answer 503, and sign-in starts and callbacks return to the app.
 - **The app** reads it at build time (`__ACCOUNTS__` in `vite.config.ts`). While it is off, the Account row and dialog are not in the bundle.
 
+`SYNC_ENABLED` does the same for sync, and only counts while accounts are on.
+
 Native builds (`npm run build:native`, which every mobile script uses) also need `ACCOUNTS_IN_NATIVE_BUILDS` in `vite.config.ts`. It is off, because the stores' privacy answers must be updated before a release with accounts.
 
 ## Layout
@@ -31,6 +33,7 @@ Native builds (`npm run build:native`, which every mobile script uses) also need
 | `worker/auth.ts` | Sign-in starts and callbacks, linking, sessions, deletion |
 | `worker/providers.ts`, `worker/idToken.ts` | Google and Apple endpoints, ID token verification |
 | `worker/native.ts`, `src/auth/native.ts` | Sign-in from the iOS and Android apps, server and app halves |
+| `worker/sync.ts` | Sync ([sync.md](sync.md)) |
 | `worker/sessions.ts` | Session creation and lookup |
 | `migrations/` | Blender's own tables. Never edit one that has been applied |
 | `src/auth/` | The app's account client and all of its wording |
@@ -48,6 +51,7 @@ Native builds (`npm run build:native`, which every mobile script uses) also need
 | `POST /api/auth/signout` | Ends this session |
 | `GET /api/account/sessions`, `DELETE /api/account/sessions/:id` | Lists sessions, ends one |
 | `DELETE /api/account/identities/:provider` | Unlinks a provider, never the last one |
+| `POST /api/sync` | Sends and pulls records ([sync.md](sync.md)) |
 | `DELETE /api/account` | Deletes the account for all three apps |
 
 ## Sign-In in the iOS and Android Apps
@@ -81,14 +85,15 @@ The provider's page opens in the phone's browser, not inside the app.
 
 These steps are the owner's. Each changes production.
 
-1. Confirm rate-limit namespace `1003` is unused in the Cloudflare account.
+1. Confirm rate-limit namespaces `1003` and `1004` are unused in the Cloudflare account.
 2. Apply the migration: `npx wrangler d1 migrations apply barefoot-choptima --remote`. Check that it lists only this repository's files.
 3. Google Cloud: create a web client in the project Choptima uses, with redirect URI `https://trimix-blender.com/api/auth/google/callback`. Put its ID in `GOOGLE_CLIENT_ID`.
 4. Apple: create Services ID `com.trimixblender.barefootblender.web` under the same developer team, with domain `trimix-blender.com` and return URL `https://trimix-blender.com/api/auth/apple/callback`. The team must match Choptima's, or Apple gives the same person a different ID in each app.
 5. `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
 6. Update the privacy page, which says there is no account system.
 7. Set `AUTH_ENABLED` to `"true"` and deploy.
-8. For the apps: update the App Store and Google Play privacy answers, set `ACCOUNTS_IN_NATIVE_BUILDS` to `true`, try both providers on real devices, and release new versions.
+8. For sync, set `SYNC_ENABLED` to `"true"` too. It does nothing while accounts are off.
+9. For the apps: update the App Store and Google Play privacy answers, set `ACCOUNTS_IN_NATIVE_BUILDS` to `true`, try both providers on real devices, and release new versions.
 
 ## Local Development
 

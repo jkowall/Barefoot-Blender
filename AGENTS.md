@@ -59,7 +59,7 @@ src/
 ├── App.tsx              # Tab navigation layout
 ├── main.tsx             # Entry point + PWA registration
 └── index.css            # Global styles
-worker/                  # Cloudflare Worker for /api/* (accounts, switched off; docs/backend.md)
+worker/                  # Cloudflare Worker for /api/* (accounts and sync, switched off; docs/backend.md, docs/sync.md)
 migrations/              # D1 tables Blender owns in the shared Barefoot database
 ios/                     # Capacitor iOS project
 android/                 # Capacitor Android project
@@ -170,7 +170,7 @@ If blocked by missing requirements, state the blocker and propose the safest def
 
 ### Accounts and the Worker
 
-Read `docs/backend.md` first. Turning accounts on, applying a migration to the remote database, and setting a secret are the owner's steps. The iOS and Android apps have their own switch in `vite.config.ts`. Never create, alter, read, or write another Barefoot app's tables. The calculators must keep working with no account and no network.
+Read `docs/backend.md` first, and `docs/sync.md` before changing a setting, a custom gas, or blend history. Turning accounts or sync on, applying a migration to the remote database, and setting a secret are the owner's steps. The iOS and Android apps have their own switch in `vite.config.ts`. Never create, alter, read, or write another Barefoot app's tables. The calculators must keep working with no account and no network.
 
 ### Extending Calculations
 
