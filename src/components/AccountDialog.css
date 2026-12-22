@@ -1,0 +1,80 @@
+.account-content {
+  display: grid;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  gap: var(--bf-space-4);
+}
+
+.account-content p,
+.account-content h3 {
+  margin: 0;
+}
+
+.account-content .table-note {
+  margin: 0;
+}
+
+.account-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bf-space-3);
+}
+
+.account-buttons > * {
+  flex: 1 1 14rem;
+}
+
+.account-part {
+  display: grid;
+  gap: var(--bf-space-3);
+}
+
+.account-list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--bf-line);
+  list-style: none;
+}
+
+.account-item {
+  display: flex;
+  min-height: 64px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bf-space-2) var(--bf-space-4);
+  padding: var(--bf-space-2) 0;
+  border-bottom: 1px solid var(--bf-line);
+}
+
+.account-name {
+  font-weight: 600;
+}
+
+.account-state {
+  margin-left: auto;
+  color: var(--bf-text-muted);
+}
+
+.account-session {
+  min-width: 0;
+  flex: 1 1 15rem;
+}
+
+.account-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--bf-space-4);
+  margin: 0;
+  color: var(--bf-text-muted);
+  font-size: var(--bf-text-sm);
+}
+
+.account-times > div {
+  display: flex;
+  gap: 6px;
+}
+
+.account-times dd {
+  margin: 0;
+}

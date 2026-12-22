@@ -2,6 +2,8 @@
 /// <reference types="vite-plugin-pwa/client" />
 
 declare const __APP_VERSION__: string;
+/** Whether this build has accounts: AUTH_ENABLED in wrangler.jsonc, and never in a native build. */
+declare const __ACCOUNTS__: boolean;
 
 interface ImportMetaEnv {
   readonly VITE_REVENUECAT_IOS_API_KEY?: string;

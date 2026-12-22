@@ -13,6 +13,7 @@ Barefoot Blender is designed to provide full functionality without a network con
 
 - `includeAssets: ["icon.svg"]` guarantees that the app icon is available for offline installation prompts.
 - `workbox.globPatterns` adds the app switcher's `.webp` badges, which the default patterns leave out.
+- `workbox.navigateFallbackDenylist` leaves `/api/` to the Worker, so a returning sign-in is never answered with the cached app.
 - Additional assets placed under `public/` are automatically copied into the build and cached.
 
 ## Runtime Storage

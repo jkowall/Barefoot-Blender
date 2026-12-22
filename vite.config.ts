@@ -2,7 +2,20 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { configDefaults } from "vitest/config";
+import { readFileSync } from "node:fs";
 import packageJson from "./package.json";
+
+// One switch for both halves: the Worker reads AUTH_ENABLED when it runs, and the app is built with or
+// without accounts by the same line of wrangler.jsonc. A native build (VITE_NATIVE_BUILD=true, set by the
+// mobile scripts) never has them. ACCOUNTS=true or false overrides it, to try the screens locally.
+const hasAccounts = (): boolean => {
+  if (process.env.VITE_NATIVE_BUILD === "true") return false;
+  if (process.env.ACCOUNTS !== undefined) return process.env.ACCOUNTS === "true";
+  const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
+  const value = /^\s*"AUTH_ENABLED":\s*"(true|false)"/m.exec(config)?.[1];
+  if (value === undefined) throw new Error('wrangler.jsonc must set AUTH_ENABLED to "true" or "false"');
+  return value === "true";
+};
 
 // The dev server injects inline scripts (React Refresh preamble) and <style> tags for HMR,
 // which the production CSP in index.html blocks. Relax it for `vite` dev only; builds keep it strict.
@@ -18,7 +31,8 @@ const relaxCspForDevServer = (): Plugin => ({
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(packageJson.version)
+    __APP_VERSION__: JSON.stringify(packageJson.version),
+    __ACCOUNTS__: JSON.stringify(hasAccounts())
   },
   test: {
     // Claude Code git worktrees live under .claude/worktrees/ with their own src/ copies;
@@ -33,7 +47,10 @@ export default defineConfig({
       includeAssets: ["logo.png", "logo-512.png", "logo-192.png", "logo-64.png"],
       workbox: {
         // The default, plus barefoot-design's fonts, and the app switcher's badges, so they show offline too.
-        globPatterns: ["**/*.{js,css,html,woff2}", "assets/*.webp"]
+        globPatterns: ["**/*.{js,css,html,woff2}", "assets/*.webp"],
+        // A sign-in comes back through /api/, which must reach the Worker. Without this, the service worker
+        // answers with the app, and sign-in breaks for everyone who has visited before.
+        navigateFallbackDenylist: [/^\/api(\/|$)/]
       },
       manifest: {
         name: "Barefoot Blender",

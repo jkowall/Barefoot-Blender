@@ -1,7 +1,39 @@
 {
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "barefoot-blender",
   "compatibility_date": "2025-11-04",
+  // The API (worker/, docs/backend.md). It runs only for /api/*; every other path is a static asset.
+  "main": "worker/index.ts",
   "assets": {
-    "directory": "./dist"
-  }
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // All three Barefoot apps share one account, so they share Choptima's database. This repository's
+  // migrations have their own history in it, and may only create Blender's own tables.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "barefoot-choptima",
+      "database_id": "85a9bc35-2c17-4f69-8441-604c10aab9e2",
+      "migrations_dir": "migrations",
+      "migrations_table": "blender_migrations"
+    }
+  ],
+  "ratelimits": [
+    // Per client IP, on sign-in starts and callbacks. The number must be unused in the Cloudflare account.
+    { "name": "AUTH_LIMITER", "namespace_id": "1003", "simple": { "limit": 20, "period": 60 } }
+  ],
+  // Public configuration only. The Google client secret is set with `wrangler secret put`.
+  "vars": {
+    "APP_ORIGIN": "https://trimix-blender.com",
+    // Turning this on is the owner's step. The app is built with or without accounts by this same line.
+    "AUTH_ENABLED": "false",
+    // Empty until the owner creates Blender's web client. A provider without its ID is unavailable.
+    "GOOGLE_CLIENT_ID": "",
+    "APPLE_SERVICES_ID": "com.trimixblender.barefootblender.web"
+  },
+  // Invocation logs are off: they would record request URLs, and a Google callback URL carries the
+  // sign-in code and state. Only the Worker's own log lines (error messages only) are kept.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

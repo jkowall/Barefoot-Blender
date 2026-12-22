@@ -40,6 +40,9 @@ jobs:
       - name: Build web app
         run: npm run build
 
+      - name: Check the Worker deployment
+        run: npm run check:deploy
+
   android-native:
     name: Android native smoke
     runs-on: ubuntu-latest
@@ -64,7 +67,7 @@ jobs:
         run: npm ci
 
       - name: Build web app
-        run: npm run build
+        run: npm run build:native
 
       - name: Sync Android project
         run: npx cap sync android
@@ -94,7 +97,7 @@ jobs:
         run: npm ci
 
       - name: Build web app
-        run: npm run build
+        run: npm run build:native
 
       - name: Sync iOS project
         run: npx cap sync ios

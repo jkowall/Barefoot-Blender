@@ -1,4 +1,4 @@
-import { AppSwitcher, AppsIcon, Menu, PersonIcon, SettingsIcon, GuideIcon } from "barefoot-design";
+import { AppSwitcher, AppsIcon, GuideIcon, Menu, PersonIcon, SettingsIcon } from "barefoot-design";
 import { useState, useSyncExternalStore, type JSX } from "react";
 import { useProfileStore } from "../state/profile";
 import "./AppMenu.css";
@@ -33,6 +33,8 @@ const AppsNote = (): JSX.Element => (
 
 type AppMenuProps = {
   onOpenSettings: () => void;
+  /** Left out while this build has no accounts, and then so is the row. */
+  onOpenAccount?: () => void;
   /** Opens Settings at the name field. */
   onAddName: () => void;
 };
@@ -41,7 +43,7 @@ type AppMenuProps = {
  * The buttons at the end of the header: the profile menu, and from 900 px the app switcher. On a
  * narrower screen the apps are the last part of the profile menu. Opening either makes no request.
  */
-const AppMenu = ({ onOpenSettings, onAddName }: AppMenuProps): JSX.Element => {
+const AppMenu = ({ onOpenSettings, onOpenAccount, onAddName }: AppMenuProps): JSX.Element => {
   const name = useProfileStore((state) => state.name).trim();
   const isWide = useIsWide();
   const [open, setOpen] = useState<"profile" | "apps" | null>(null);
@@ -94,6 +96,16 @@ const AppMenu = ({ onOpenSettings, onAddName }: AppMenuProps): JSX.Element => {
           </div>
         }
         items={[
+          ...(onOpenAccount === undefined
+            ? []
+            : [
+                {
+                  title: "Account",
+                  value: "Sign in, or manage your account",
+                  icon: <PersonIcon />,
+                  onChoose: closeThen(onOpenAccount)
+                }
+              ]),
           { title: "Settings", icon: <SettingsIcon />, onChoose: closeThen(onOpenSettings) },
           {
             title: "Support",
