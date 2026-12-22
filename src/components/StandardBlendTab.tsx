@@ -24,7 +24,8 @@ import {
   solveMaxTargetWithoutHelium,
   calculateFillCostEstimate,
   clampPercent,
-  clampPressure
+  clampPressure,
+  listTopOffOptions
 } from "../utils/calculations";
 import {
   formatFillCostBasis,
@@ -401,10 +402,14 @@ export const resolveStandardBlendFields = (
 export const resolveHistoryGas = (
   entry: StandardBlendHistoryEntry,
   gases: GasSelection[]
-): { gas?: GasSelection; isMissing: boolean } => {
+): { gas?: GasSelection; isMissing: boolean; isUnsure?: boolean } => {
   const listed = gases.find((gas) => gas.id === entry.topGasId);
   const { topGasO2: o2, topGasHe: he } = entry;
-  if (o2 === undefined || he === undefined) return { isMissing: listed === undefined };
+  if (o2 === undefined || he === undefined) {
+    // Air, oxygen and helium are always the same. A gas of the person's own may have had another mix then.
+    const isFixed = listTopOffOptions([]).some(({ id }) => id === entry.topGasId);
+    return { isMissing: listed === undefined, isUnsure: listed !== undefined && !isFixed };
+  }
   if (listed?.o2 === o2 && listed.he === he) return { isMissing: false };
   return { gas: keepGas({ id: entry.topGasId, name: entry.topGasName, o2, he }), isMissing: false };
 };
@@ -426,6 +431,8 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
   const [costOpen, setCostOpen] = useState(false);
   // The gas of a reopened blend that this device does not have, so another one is selected.
   const [missingGas, setMissingGas] = useState<string | null>(null);
+  // The gas of a reopened blend that was saved without its mix.
+  const [unsureGas, setUnsureGas] = useState<string | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<StandardBlendHistoryEntry | "all" | null>(null);
   const { tankSizeCuFt, tankRatedPressurePsi } = resolveInputTankContext(
     standardBlend,
@@ -707,8 +714,9 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
   };
 
   const applyHistory = (entry: StandardBlendHistoryEntry): void => {
-    const { gas, isMissing } = resolveHistoryGas(entry, listedGases);
+    const { gas, isMissing, isUnsure } = resolveHistoryGas(entry, listedGases);
     setMissingGas(isMissing ? entry.topGasName : null);
+    setUnsureGas(isUnsure ? entry.topGasName : null);
     setStandardBlend({
       startO2: entry.startO2,
       startHe: entry.startHe,
@@ -1028,6 +1036,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
           options={topOffOptions.map((option) => ({ value: option.id, label: formatGasOptionLabel(option) }))}
           onChange={(value) => {
             setMissingGas(null);
+            setUnsureGas(null);
             updateField("topGasId", value);
           }}
           hint={isGasKept(standardBlend) ? KEPT_GAS_HINT : "What gas is being used other than oxygen and helium?"}
@@ -1035,6 +1044,11 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
         {missingGas !== null && selectedTopGas && (
           <Notice tone="caution" title="Check the top-off gas">
             {`The blend you opened used ${missingGas}, which is not in your gas list. ${selectedTopGas.name} is selected instead.`}
+          </Notice>
+        )}
+        {unsureGas !== null && selectedTopGas && (
+          <Notice tone="caution" title="Check the top-off gas">
+            {`This older blend was saved without the mix of ${unsureGas}. ${formatGasOptionLabel(selectedTopGas)} is in your gas list now. Check that it is the mix you used.`}
           </Notice>
         )}
         <Button variant="primary" size="large" block onClick={onCalculate}>

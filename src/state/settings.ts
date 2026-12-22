@@ -1,6 +1,7 @@
 import { create, type StoreApi } from "zustand";
 import { persist } from "zustand/middleware";
 import { sanitizeGasName } from "../utils/gasNames";
+import { sharedStorage } from "./sharedStorage";
 
 export type PressureUnit = "psi" | "bar";
 export type DepthUnit = "ft" | "m";
@@ -142,12 +143,16 @@ const settingsCreator = (set: SettingsSetter, get: () => SettingsState): Setting
   setTankRatedPressure: (value: number | undefined) => set({ tankRatedPressure: value })
 });
 
+const storage = __SYNC__ ? sharedStorage<SettingsState>() : undefined;
+
 export const useSettingsStore = create<SettingsState>()(
   persist(settingsCreator, {
     name: "barefoot-blender-settings",
     version: 5,
-    migrate: (persisted): PersistedSettingsState => migrateSettingsState((persisted ?? {}) as PersistedSettingsState)
+    ...(storage && { storage }),
+    migrate: (persisted: unknown) => migrateSettingsState((persisted ?? {}) as PersistedSettingsState) as SettingsState
   })
 );
+storage?.startFrom(useSettingsStore.getState());
 
 export type SettingsSnapshot = SettingsState;

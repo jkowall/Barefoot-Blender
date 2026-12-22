@@ -4,13 +4,15 @@ import { useSettingsStore } from "../state/settings";
 import {
   applyPage,
   change,
-  droppedBlends,
+  finishTyping,
   gasesOf,
   historyOf,
   mergeSets,
   nextBatch,
   pair,
   recordsFrom,
+  refuse,
+  restamp,
   retryHeld,
   settingInUse,
   settingValue,
@@ -65,7 +67,7 @@ const version = (kind: string, id: string, hlc: string, value: unknown, v = 1): 
 });
 
 const shown = (set: RecordSet): string =>
-  canonical([gasesOf(set), historyOf(set), settingValue(set, "pressureUnit"), settingValue(set, "tank"), settingValue(set, "gasModel")]);
+  canonical([gasesOf(set), historyOf(set, NOW), settingValue(set, "pressureUnit"), settingValue(set, "tank"), settingValue(set, "gasModel")]);
 
 /** A repeatable random sequence, so that a failure can be run again. */
 const randomFrom = (seed: number) => (): number => {
@@ -174,18 +176,87 @@ describe("history", () => {
     return applyPage(set, batch, { accepted: batch.changes.length, cursor: 1, more: false, changes: [] }, NOW);
   };
 
-  test("drops the oldest past 30 and sends no deletion for it", () => {
-    const set = change(allSent(change(device("a"), many(30), NOW)), many(1, 30), NOW + 1);
-    expect(historyOf(set)).toHaveLength(30);
-    expect(droppedBlends(set)).toEqual(["b0"]);
-    expect(versionsOf(set).map(({ id, deleted }) => [id, deleted])).toEqual([["b30", false]]);
+  const clear: LocalChange = { kind: "blend", clear: true };
+  const historyIds = (set: RecordSet, now = NOW): string[] => historyOf(set, now).map(({ id }) => id);
+
+  test("shows the newest 30, and the next one when one of them is removed", () => {
+    const set = change(change(device("a"), many(30), NOW), many(1, 30), NOW + 1);
+    expect(historyIds(set)).toHaveLength(30);
+    expect(historyIds(set)).not.toContain("b0");
+    expect(historyIds(change(set, [remove("blend", "b30")], NOW + 2))).toContain("b0");
   });
 
-  test("keeps a dropped entry away when it comes again", () => {
-    const first = change(device("a"), many(30), NOW);
-    const log = versionsOf(first);
-    const set = receive(change(allSent(first), many(1, 30), NOW + 1), log);
-    expect(historyOf(set).map(({ id }) => id)).not.toContain("b0");
+  test("lets go of what is older than the 200 it keeps, once sent, and sends no deletion for it", () => {
+    const set = change(allSent(change(device("a"), many(200), NOW)), many(1, 200), NOW + 1);
+    expect(set.records["blend/b0"].state).toBe("dropped");
+    expect(versionsOf(set).map(({ id, deleted }) => [id, deleted])).toEqual([["b200", false]]);
+    expect(receive(set, versionsOf(change(device("a"), many(1), NOW))).records["blend/b0"].state).toBe("dropped");
+  });
+
+  test("keeps what still waits to be sent, however old", () => {
+    const set = change(change(device("a"), many(200), NOW), many(5, 200), NOW + 1);
+    expect(versionsOf(set).map(({ id }) => id)).toContain("b0");
+  });
+
+  test("is cleared with the entries that are no longer shown", () => {
+    const set = change(allSent(change(allSent(change(device("a"), many(200), NOW)), many(1, 200), NOW + 1)), [clear], NOW + 2);
+    expect(historyIds(set)).toEqual([]);
+    expect(waitingCount(set)).toBe(201);
+    expect(Object.entries(set.records).filter(([key, { state }]) => key.startsWith("blend/") && state !== "deleted")).toEqual([]);
+  });
+
+  test("shows a new entry though the clock once ran years ahead", () => {
+    const future = change(device("a"), many(30), NOW + 900 * DAY_MS);
+    expect(historyIds(change(future, many(1, 30), NOW))[0]).toBe("b30");
+  });
+});
+
+describe("pairing with another account", () => {
+  const cleaned = (): RecordSet => change(device("a"), [remove("gas", "mine"), remove("gas", "bank-36"), remove("blend", "old")], NOW);
+
+  test("does not delete there what was deleted here before", () => {
+    const set = pair(cleaned(), "other", "p2");
+    expect(versionsOf(set)).toEqual([]);
+    expect(gasesOf(set)).toEqual([]);
+  });
+
+  test("nor when another tab still holds those deletions", () => {
+    const before = cleaned();
+    expect(versionsOf(mergeSets(before, pair(before, "other", "p2")))).toEqual([]);
+    expect(versionsOf(mergeSets(pair(before, "other", "p2"), before))).toEqual([]);
+  });
+});
+
+describe("what is being typed", () => {
+  test("is shown but not sent until it is finished", () => {
+    const set = change(device("a"), [gas("g", 3)], NOW, true);
+    expect([gasesOf(set).some(({ id }) => id === "g"), waitingCount(set), versionsOf(set)]).toEqual([true, 0, []]);
+    expect(waitingCount(finishTyping(set, NOW - 1))).toBe(0);
+    expect(waitingCount(finishTyping(set, NOW))).toBe(1);
+  });
+});
+
+describe("an answer for a stamp that two tabs used", () => {
+  const one = change(device("a"), [gas("g", 30)], NOW);
+  const two = change(device("a"), [gas("g", 40)], NOW);
+  const batch = nextBatch(one, one.pairing!);
+  const answer = { accepted: 1, cursor: 1, more: false, changes: [] };
+
+  test("counts only for the value that was sent", () => {
+    expect(two.records["gas/g"].hlc).toBe(one.records["gas/g"].hlc);
+    expect(waitingCount(applyPage(one, batch, answer, NOW))).toBe(0);
+    const left = applyPage(two, batch, answer, NOW);
+    expect(waitingCount(left)).toBe(1);
+    const [conflict] = nextBatch(left, left.pairing!).changes;
+    expect(restamp(left, [conflict], NOW).records["gas/g"].hlc > one.records["gas/g"].hlc).toBe(true);
+  });
+
+  test("refuses only the value that was sent, and not a deletion", () => {
+    expect(refuse(one, batch.changes[0], "invalid").records["gas/g"].unsent).toBe("invalid");
+    expect(refuse(two, batch.changes[0], "invalid").records["gas/g"].unsent).toBeUndefined();
+    const { hlc } = one.records["gas/g"];
+    const deleted: RecordSet = { ...one, records: { "gas/g": { hlc, state: "deleted" } } };
+    expect(waitingCount(applyPage(deleted, batch, answer, NOW))).toBe(1);
   });
 });
 
@@ -193,6 +264,8 @@ describe("what cannot be used", () => {
   const at = formatStamp(NOW, 0, "other");
   test.each([
     ["a value out of range", version("gas", "g", at, { name: "G", o2: 140, he: 0, made: "" }), "invalid"],
+    ["more oxygen and helium than fits", version("gas", "g", at, { name: "G", o2: 60, he: 60, made: "" }), "invalid"],
+    ["a blend with such a mix", version("blend", "b", at, { ...entry("b"), targetO2: 60, targetHe: 60 }), "invalid"],
     ["a name too long", version("gas", "g", at, { name: "G".repeat(33), o2: 30, he: 0, made: "" }), "invalid"],
     ["a unit that does not exist", version("setting", "pressureUnit", at, "atm"), "invalid"],
     ["a blend without its steps", version("blend", "b", at, { ...entry("b"), steps: undefined }), "invalid"],

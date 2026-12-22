@@ -21,7 +21,12 @@ import {
 } from "./transport";
 import { BUILT_IN_GAS, SETTINGS, canonical, checkValue, type BlendValue, type GasValue } from "./values";
 
+/** How many blends the history shows. */
 export const HISTORY_LIMIT = 30;
+/** How many are kept behind those, so that removing one shows the next, the same on every device. */
+export const HISTORY_KEPT = 200;
+/** A value typed this long ago counts as finished, in case the app closed while Settings was open. */
+export const TYPING_MS = 10 * 60_000;
 
 export type UnsentReason = "too-large" | "invalid";
 
@@ -29,7 +34,7 @@ export type SyncRecord = {
   hlc: string;
   /**
    * deleted: gone for good, on every device.
-   * dropped: fell off the end of this device's history. Not a deletion, and never sent as one.
+   * dropped: too old to keep even behind the history shown. Not a deletion, and never sent as one.
    * hidden: Bank 36 was removed before this version. Only this device knows, and only it leaves it out.
    */
   state?: "deleted" | "dropped" | "hidden";
@@ -40,6 +45,8 @@ export type SyncRecord = {
   sent?: string;
   /** Why it stays on this device. */
   unsent?: UnsentReason;
+  /** When it was typed in Settings, while that is still open: it may be half a value, so no tab sends it. */
+  typing?: number;
 };
 
 /** This device's pairing with an account. Every change to it raises `rev`, so tabs agree on the latest. */
@@ -74,6 +81,9 @@ const splitKey = (key: string): { kind: SyncKind; id: string } => {
 
 const byteLength = (text: string): number => new TextEncoder().encode(text).length;
 const bodyOf = (value: unknown): string => JSON.stringify({ v: 1, value });
+/** Whether the record still holds what was sent. A stamp alone does not say so: two tabs can make the same one. */
+const isStill = (record: SyncRecord | undefined, { hlc, deleted, body }: PushedChange): record is SyncRecord =>
+  record?.hlc === hlc && (deleted ? record.state === "deleted" : record.state === undefined && bodyOf(record.value) === body);
 const later = (a: string | undefined, b: string): string => (a === undefined || b > a ? b : a);
 
 // Merging
@@ -110,15 +120,24 @@ const settle = (set: RecordSet): RecordSet => {
   Object.entries(records)
     .filter(([key, record]) => key.startsWith("blend/") && record.state === undefined)
     .sort(([, a], [, b]) => (a.hlc < b.hlc ? 1 : -1))
-    .slice(HISTORY_LIMIT)
+    .slice(HISTORY_KEPT)
     .forEach(([key, { hlc, sent }]) => {
-      // Remembered once sent, so that clearing the history can delete it on the server too.
-      if (sent === undefined) delete records[key];
-      else records[key] = { hlc, state: "dropped", sent };
+      // One that waits to be sent stays until it is. Then it is remembered, so that clearing the history can
+      // delete it on the server too.
+      if (set.pairing === undefined) delete records[key];
+      else if (sent === set.pairing.id) records[key] = { hlc, state: "dropped", sent };
     });
   const next = { ...set, records };
   const held = Object.fromEntries(Object.entries(set.held).filter(([, change]) => !isSuperseded(next, change)));
   return { ...next, held };
+};
+
+/** Without what was deleted here. A deleted Bank 36 stays out of this device's list, as one removed before sync does. */
+const withoutDeletions = ({ records, deviceId }: RecordSet): RecordSet["records"] => {
+  const left = Object.fromEntries(Object.entries(records).filter(([, { state }]) => state !== "deleted" && state !== "dropped"));
+  const builtIn = keyOf("gas", BUILT_IN_GAS.id);
+  if (records[builtIn]?.state === "deleted") left[builtIn] = { hlc: formatStamp(0, 0, deviceId), state: "hidden" };
+  return left;
 };
 
 /** Two copies of one device's records, as when two tabs wrote at the same moment. */
@@ -127,8 +146,10 @@ export const mergeSets = (mine: RecordSet, stored: RecordSet): RecordSet => {
     mine.pairing !== undefined && (stored.pairing === undefined || mine.pairing.rev > stored.pairing.rev)
       ? mine.pairing
       : stored.pairing;
-  const records = { ...mine.records };
-  for (const [key, record] of Object.entries(stored.records)) {
+  // One copy may be from before the device was paired, with the deletions that `pair` left behind.
+  const recordsOf = (set: RecordSet): RecordSet["records"] => (set.pairing?.id === pairing?.id ? set.records : withoutDeletions(set));
+  const records = { ...recordsOf(mine) };
+  for (const [key, record] of Object.entries(recordsOf(stored))) {
     const own = records[key];
     records[key] = own === undefined ? record : mergeRecord(own, record, pairing?.id);
   }
@@ -138,7 +159,8 @@ export const mergeSets = (mine: RecordSet, stored: RecordSet): RecordSet => {
 
 // Changes made on this device
 
-export type LocalChange = { kind: SyncKind; id: string } & ({ value: unknown } | { deleted: true });
+/** `clear` deletes the whole history, with the entries that are no longer shown. */
+export type LocalChange = ({ kind: SyncKind; id: string } & ({ value: unknown } | { deleted: true })) | { kind: "blend"; clear: true };
 
 /** A new stamp for this record. A clock that once ran far ahead holds back only what it stamped. */
 const stampFor = (set: RecordSet, current: SyncRecord | undefined, now: number): string => {
@@ -147,9 +169,14 @@ const stampFor = (set: RecordSet, current: SyncRecord | undefined, now: number):
   return nextStamp(last, now, set.deviceId);
 };
 
-export const change = (set: RecordSet, changes: readonly LocalChange[], now: number): RecordSet => {
+export const change = (set: RecordSet, changes: readonly LocalChange[], now: number, isTyping = false): RecordSet => {
   const next = { ...set, records: { ...set.records } };
-  for (const item of changes) {
+  const single = changes.flatMap((item) =>
+    "clear" in item
+      ? Object.keys(set.records).filter((key) => key.startsWith("blend/")).map((key) => ({ ...splitKey(key), deleted: true as const }))
+      : [item]
+  );
+  for (const item of single) {
     const key = keyOf(item.kind, item.id);
     const current = next.records[key];
     // A deletion is final, also when this device had not heard of it before the edit.
@@ -162,7 +189,7 @@ export const change = (set: RecordSet, changes: readonly LocalChange[], now: num
     }
     let { value } = item;
     if (item.kind === "gas") value = { ...(value as object), made: (current?.value as GasValue | undefined)?.made ?? hlc };
-    next.records[key] = { hlc, value, ...unsendable(item.kind, item.id, value) };
+    next.records[key] = { hlc, value, ...unsendable(item.kind, item.id, value), ...(isTyping ? { typing: now } : {}) };
   }
   return settle(next);
 };
@@ -174,9 +201,12 @@ const unsendable = (kind: SyncKind, id: string, value: unknown): { unsent?: Unse
   return byteLength(body) > MAX_BODY_BYTES ? { unsent: "too-large" } : {};
 };
 
-/** Clearing the history also deletes, on the server, the entries that fell off its end here. */
-export const droppedBlends = (set: RecordSet): string[] =>
-  Object.entries(set.records).filter(([key, { state }]) => key.startsWith("blend/") && state === "dropped").map(([key]) => splitKey(key).id);
+/** What was typed before `until` is finished, and may be sent. */
+export const finishTyping = (set: RecordSet, until: number): RecordSet => {
+  if (!Object.values(set.records).some(({ typing }) => typing !== undefined && typing <= until)) return set;
+  const finished = ({ typing, ...record }: SyncRecord): SyncRecord => (typing === undefined || typing <= until ? record : { ...record, typing });
+  return { ...set, records: Object.fromEntries(Object.entries(set.records).map(([key, record]) => [key, finished(record)])) };
+};
 
 /** The person takes the settings that other devices changed. */
 export const takeSettings = (set: RecordSet): RecordSet => ({
@@ -214,11 +244,15 @@ export const gasesOf = (set: RecordSet): GasDefinition[] => {
   return gases.sort((a, b) => (place(a) < place(b) ? -1 : 1)).map(({ id, name, o2, he }) => ({ id, name, o2, he }));
 };
 
-/** Newest first, by stamp. */
-export const historyOf = (set: RecordSet): StandardBlendHistoryEntry[] =>
+/**
+ * Newest first, by stamp. Those made while the clock was far ahead come last: they would otherwise keep
+ * every new blend off the list until their date.
+ */
+export const historyOf = (set: RecordSet, now: number): StandardBlendHistoryEntry[] =>
   Object.entries(set.records)
     .filter(([key, record]) => key.startsWith("blend/") && isLive(record))
-    .sort(([, a], [, b]) => (a.hlc < b.hlc ? 1 : -1))
+    .sort(([, a], [, b]) => Number(isAhead(a.hlc, now)) - Number(isAhead(b.hlc, now)) || (a.hlc < b.hlc ? 1 : -1))
+    .slice(0, HISTORY_LIMIT)
     .map(([key, record]) => ({ ...(record.value as BlendValue), id: splitKey(key).id }));
 
 // From before this version
@@ -266,14 +300,19 @@ export const recordsFrom = (
 
 // Syncing
 
+/**
+ * Pairs this device with an account. What was deleted here before is no decision about that account's
+ * own gases and blends, so those deletions stay behind.
+ */
 export const pair = (set: RecordSet, accountId: string, id: string): RecordSet => ({
   ...set,
+  records: withoutDeletions(set),
   held: {},
   pairing: { id, accountId, rev: (set.pairing?.rev ?? 0) + 1, cursor: 0 }
 });
 
-const isWaiting = (set: RecordSet, { state, sent, unsent }: SyncRecord): boolean =>
-  set.pairing !== undefined && sent !== set.pairing.id && unsent === undefined && state !== "dropped" && state !== "hidden";
+const isWaiting = (set: RecordSet, { state, sent, unsent, typing }: SyncRecord): boolean =>
+  set.pairing !== undefined && sent !== set.pairing.id && unsent === undefined && typing === undefined && state !== "dropped" && state !== "hidden";
 
 export const waitingCount = (set: RecordSet): number => Object.values(set.records).filter((record) => isWaiting(set, record)).length;
 
@@ -349,10 +388,11 @@ export const applyPage = (set: RecordSet, batch: Batch, page: SyncPage, now: num
   const { pairing } = set;
   if (pairing === undefined) return set;
   const records = { ...set.records };
-  for (const { kind, id, hlc } of batch.changes) {
-    const record = records[keyOf(kind, id)];
-    // Changed again while the call ran: that version still waits.
-    if (record?.hlc === hlc) records[keyOf(kind, id)] = { ...record, sent: batch.pairing };
+  for (const sent of batch.changes) {
+    const key = keyOf(sent.kind, sent.id);
+    const record = records[key];
+    // Changed again while the call ran, or in another tab: that version still waits.
+    if (isStill(record, sent)) records[key] = { ...record, sent: batch.pairing };
   }
   const read = { ...pairing, rev: pairing.rev + 1, cursor: page.cursor };
   const next = takeIn({ ...set, records, pairing: read }, page.changes, pairing.id, now);
@@ -363,10 +403,10 @@ export const applyPage = (set: RecordSet, batch: Batch, page: SyncPage, now: num
 export const retryHeld = (set: RecordSet, now: number): RecordSet =>
   set.pairing === undefined || Object.keys(set.held).length === 0 ? set : takeIn(set, Object.values(set.held), set.pairing.id, now);
 
-export const refuse = (set: RecordSet, { kind, id, hlc }: VersionKey, reason: UnsentReason): RecordSet => {
-  const key = keyOf(kind, id);
+export const refuse = (set: RecordSet, sent: PushedChange, reason: UnsentReason): RecordSet => {
+  const key = keyOf(sent.kind, sent.id);
   const record = set.records[key];
-  return record?.hlc === hlc ? { ...set, records: { ...set.records, [key]: { ...record, unsent: reason } } } : set;
+  return isStill(record, sent) ? { ...set, records: { ...set.records, [key]: { ...record, unsent: reason } } } : set;
 };
 
 /** The server holds these stamps with other content, so they get new ones and go again. */

@@ -100,8 +100,11 @@ export type GasValue = {
 
 const isPercent = (value: unknown): boolean => isNumber(value) && value >= 0 && value <= 100;
 
+/** Oxygen and helium together, as the calculators check them. */
+const isMix = (o2: unknown, he: unknown): boolean => isPercent(o2) && isPercent(he) && (o2 as number) + (he as number) <= 100 + 1e-9;
+
 const isGas = (value: Record<string, unknown>): boolean =>
-  isText(value.name) && value.name.length <= GAS_NAME_MAX_LENGTH && isPercent(value.o2) && isPercent(value.he) && isText(value.made);
+  isText(value.name) && value.name.length <= GAS_NAME_MAX_LENGTH && isMix(value.o2, value.he) && isText(value.made);
 
 const STAGES = ["helium", "oxygen", "topoff"];
 const isStageMap = (check: (value: unknown) => boolean) => (value: unknown): boolean =>
@@ -113,10 +116,11 @@ const isBlend = (value: Record<string, unknown>): boolean => {
     isText(value.createdAt) &&
     !Number.isNaN(Date.parse(value.createdAt)) &&
     [value.startPressurePsi, value.targetPressurePsi].every(isNumber) &&
-    [value.startO2, value.startHe, value.targetO2, value.targetHe].every(isPercent) &&
+    isMix(value.startO2, value.startHe) &&
+    isMix(value.targetO2, value.targetHe) &&
     isText(value.topGasId) &&
     isText(value.topGasName) &&
-    [value.topGasO2, value.topGasHe].every(optional(isPercent)) &&
+    isMix(value.topGasO2 ?? 0, value.topGasHe ?? 0) &&
     [
       value.tankSizeCuFt,
       value.tankRatedPressurePsi,

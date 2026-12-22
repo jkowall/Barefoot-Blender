@@ -201,6 +201,69 @@ describe("a change by the person", () => {
   });
 });
 
+describe("the history", () => {
+  test("keeps its older entries when the only one shown is removed", async () => {
+    const { session, read, records, arrive } = await openApp();
+    arrive((set) => records.change(set, [{ kind: "blend", id: "a", value: entry("a", "2026-12-20T10:00:00.000Z") }], Date.now()));
+    session.getState().removeStandardBlendHistory("a");
+    expect(read().records["blend/a"].state).toBe("deleted");
+    session.getState().addStandardBlendHistory(entry("b", "2026-12-20T10:00:00.000Z"));
+    session.getState().addStandardBlendHistory(entry("c", "2026-12-20T10:00:00.000Z"));
+    session.getState().removeStandardBlendHistory("c");
+    expect(session.getState().standardBlendHistory.map(({ id }) => id)).toEqual(["b"]);
+  });
+
+  test("stays cleared when that happened while sync was off", async () => {
+    store();
+    await openApp();
+    vi.resetModules();
+    const session = (await import("../state/session")).useSessionStore;
+    (await import("./whileOff")).listChangesWhileOff();
+    session.getState().addStandardBlendHistory(entry("while-off", "2026-12-21T10:00:00.000Z"));
+    session.getState().clearStandardBlendHistory();
+    session.getState().addStandardBlendHistory(entry("after", "2026-12-21T11:00:00.000Z"));
+    const again = await openApp();
+    expect(again.session.getState().standardBlendHistory.map(({ id }) => id)).toEqual(["after"]);
+  });
+});
+
+test("a change made while sync was off keeps its own time", async () => {
+  store();
+  await openApp();
+  vi.useFakeTimers({ now: Date.now() + 60_000 });
+  try {
+    vi.resetModules();
+    const settings = (await import("../state/settings")).useSettingsStore;
+    (await import("./whileOff")).listChangesWhileOff();
+    const at = Date.now();
+    settings.getState().setPressureUnit("psi");
+    vi.setSystemTime(at + 86_400_000);
+    const { read } = await openApp();
+    expect(Number(read().records["setting/pressureUnit"].hlc.slice(0, 13))).toBe(at);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+describe("another tab", () => {
+  test("that changes a unit changes it here, and the numbers with it", async () => {
+    store();
+    const { settings, session, records, arrive } = await openApp();
+    arrive((set) => records.change(set, [{ kind: "setting", id: "pressureUnit", value: "psi" }], Date.now()));
+    expect(settings.getState().pressureUnit).toBe("psi");
+    expect(session.getState().standardBlend.targetPressure).toBeCloseTo(2900.75, 1);
+  });
+
+  test("with Settings open changes nothing here until it closes", async () => {
+    store();
+    const { settings, records, arrive } = await openApp();
+    arrive((set) => records.change(set, [{ kind: "gas", id: "custom-1", value: { name: "New Bank", o2: 5, he: 0 } }], Date.now(), true));
+    expect(settings.getState().customGases[1].o2).toBe(32);
+    arrive((set) => records.finishTyping(set, Date.now()));
+    expect(settings.getState().customGases[1].o2).toBe(5);
+  });
+});
+
 describe("a change from another device", () => {
   test("to a gas in use leaves the numbers on screen, and the list shows the new one", async () => {
     store();
@@ -245,6 +308,8 @@ describe("a change from another device", () => {
     expect(again.settings.getState().pressureUnit).toBe("bar");
     again.sync.getState().takeSettings();
     expect(again.settings.getState().pressureUnit).toBe("psi");
+    expect(again.session.getState().standardBlend).toMatchObject({ startPressure: 0, targetPressure: 2900.75 });
+    expect(again.session.getState().topOff).toMatchObject({ startPressure: 580.15, finalPressure: 2900.75 });
     expect(again.sync.getState().offered).toEqual([]);
   });
 

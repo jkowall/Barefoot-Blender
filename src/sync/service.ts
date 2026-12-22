@@ -22,6 +22,8 @@ export type ServiceOptions = {
   onStatus: (status: SyncStatus) => void;
   /** False while the app is out of view, or Settings is open and a value may be half typed. */
   mayRun: () => boolean;
+  /** Settings is open. A sync that was already running stops before its next call. */
+  isEditing?: () => boolean;
 };
 
 export type SyncService = {
@@ -46,10 +48,12 @@ export const FRESH_MS = 60_000;
 /** Endings that a timer would only meet again. */
 const WAITS_FOR_PERSON: readonly SyncOutcome[] = ["signed-out", "off", "other-account"];
 
-export const createSyncService = ({ store, call, session, exclusive, onStatus, mayRun }: ServiceOptions): SyncService => {
+export const createSyncService = ({ store, call, session, exclusive, onStatus, mayRun, isEditing }: ServiceOptions): SyncService => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dueAt = Number.POSITIVE_INFINITY;
   let current: Promise<void> | undefined;
+  /** The account the person chose, until this device is paired with it: a retry starts that again. */
+  let chosen: string | undefined;
   let failures = 0;
   let finishedAt = Number.NEGATIVE_INFINITY;
   let status: SyncStatus = { running: false };
@@ -69,7 +73,7 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
     }, ms);
   };
 
-  const outcomeFor = async (accountId: string | undefined, asked: boolean): Promise<SyncOutcome | "busy"> => {
+  const outcomeFor = async (accountId: string | undefined, asked: boolean): Promise<SyncOutcome | "busy" | "paused"> => {
     const signedIn = await session();
     if (!signedIn.ok) {
       const { failure } = signedIn;
@@ -80,10 +84,11 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
     // What the person agreed to was said of one account. Another tab may have signed in to another since.
     if (accountId !== undefined && accountId !== signedIn.value.accountId) return "account-changed";
     const account = signedIn.value.accountId;
-    return exclusive(() => runSync({ store, call, accountId: account, begin: accountId !== undefined}), asked);
+    return exclusive(() => runSync({ store, call, accountId: account, begin: accountId !== undefined, isEditing }), asked);
   };
 
-  const sync = async (accountId: string | undefined, asked: boolean): Promise<void> => {
+  const sync = async (asked: boolean): Promise<void> => {
+    const accountId = chosen;
     if (accountId === undefined && store.get().pairing === undefined) return;
     const before = status;
     report({ ...before, running: true });
@@ -94,6 +99,14 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
       plan(FIRST_RETRY_MS);
       return;
     }
+    if (outcome === "paused") {
+      report({ ...before, running: false });
+      // Not finished, so closing Settings goes on with it.
+      finishedAt = Number.NEGATIVE_INFINITY;
+      plan(AFTER_CHANGE_MS);
+      return;
+    }
+    if (outcome === "account-changed" || WAITS_FOR_PERSON.includes(outcome) || store.get().pairing?.accountId === accountId) chosen = undefined;
     report({ running: false, outcome });
     if (outcome === "done") {
       failures = 0;
@@ -115,7 +128,8 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
       if (!asked) return;
     }
     clearTimeout(timer);
-    current = sync(accountId, asked).finally(() => {
+    if (accountId !== undefined) chosen = accountId;
+    current = sync(asked).finally(() => {
       current = undefined;
     });
     return current;
