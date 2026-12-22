@@ -20,7 +20,7 @@ export const ACCOUNT = {
   rereading: "Reading the account from the server again.",
   unavailable: "Accounts are not available yet. The app works fully without one.",
   /** What an account is, shown whenever sign-in is offered. */
-  intro: "A Barefoot account is optional, and one account works in Blender, Choptima, and Planner. It holds a random identifier, the ID each linked provider gives you, and your sessions. It holds no name and no email address.",
+  intro: "A Barefoot account is optional, and one account works in Blender and Choptima, and in Planner once it has accounts. It holds a random identifier, the ID each linked provider gives you, and your sessions. It holds no name and no email address.",
   recordsStay: `Signing in does not copy, back up, or sync anything. Your settings, gases, and blend history stay in this ${PLACE} only, as they do without an account.`,
   signIn: (provider: string) => `Sign in with ${provider}`,
   signInHint: "Opens the provider's sign-in page, then brings you back here.",

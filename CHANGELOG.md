@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Barefoot Account (website)**: Sign in with Google or Apple from Account in the menu. It is optional, and one account works in Blender, Choptima, and Planner. It holds no name and no email address. The iOS and Android apps don't have it yet.
+- **Barefoot Account (website)**: Sign in with Google or Apple from Account in the menu. It is optional, and one account works in Blender and Choptima, and in Planner once it has accounts. It holds no name and no email address. The iOS and Android apps don't have it yet.
 - **Sync (website)**: Once signed in, choose "Start syncing this device" to copy settings, custom gases, and blend history between your devices. Settings changed on another device wait until you take them, and a gas in use keeps its mix, so the numbers on screen never change by themselves.
 - **Profile Menu**: A round button in the header opens a menu with Settings and Support. It shows your initials once you add an optional name in Settings. The name stays on the device.
 - **App Switcher**: The menu lists the three Barefoot apps by their badges. From 900 px wide they have their own nine-dot button. The others open in a new tab, and no record goes from one app to another.
