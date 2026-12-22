@@ -86,11 +86,8 @@ Any app can start a sign-in with a secret of its own, and the person would see t
 
 The server refuses sign-in from the apps until `NATIVE_AUTH_ENABLED` is `"true"`, whatever `AUTH_ENABLED` says. These come first:
 
-1. **The return address (needed).** The owner's steps, in this order:
-   1. At Apple, turn on **Associated Domains** for the App ID `com.trimixblender.barefootblender`. Until then, a signed iOS build fails, because the project now asks for it. Check that the App ID's prefix is `MG3P8Y5CMV`, as in `APPLE_APP_ID`.
-   2. In Google Play Console, copy the SHA-256 fingerprint of the **app signing key** (not the upload key) into `ANDROID_SIGNERS` in `wrangler.jsonc`. It is public.
-   3. In Cloudflare, add `link.trimix-blender.com` to this Worker as a custom domain. Don't add it to `wrangler.jsonc`: a list of routes there could replace the website's own.
-   4. After the deploy, open both files under `/.well-known/`. Then install a store-signed build on real phones and sign in. A build signed with another key, such as a debug build, doesn't open from the link on Android.
+1. **The return address (needed).** Set up on 2026-12-22: Associated Domains is on for the App ID at Apple, `ANDROID_SIGNERS` holds Google Play's app signing key, and `link.trimix-blender.com` is a custom domain of this Worker. Keep that domain out of `wrangler.jsonc`: a list of routes there could replace the website's own. What's left:
+   - After the deploy, open both files under `/.well-known/`. Then install a store-signed build on real phones and sign in. A build signed with another key, such as a debug build, doesn't open from the link on Android.
 2. **Storage.** On Android the plugin can fall back to unencrypted storage. On iOS an encrypted backup can carry the token to another device. Decide whether to patch or replace the plugin.
 3. **Apple token revocation** when an account is deleted.
 
@@ -133,6 +130,7 @@ For the whole flow, put `APP_ORIGIN=http://localhost:8787`, `LINK_ORIGIN=http://
 
 ## Open Items
 
+- `www.trimix-blender.com` serves the app too, without a redirect, and accounts don't answer there. A redirect would send people away from what that address has stored in their browser, so decide what they should see before turning accounts on.
 - Apple token revocation when an account is deleted. Settle this before an App Store release with accounts.
 - Sessions carry no app name, because Choptima's table has no column for it. So a session from one app works in all three, and the list can't say which app each is from. This needs a migration in Choptima.
 - Deleting the account needs only a session, not a fresh sign-in, as in Choptima. A stolen session could delete it.

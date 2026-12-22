@@ -41,9 +41,9 @@
     // The return address, a second custom domain of this Worker, and the apps it opens (worker/appLinks.ts).
     "LINK_ORIGIN": "https://link.trimix-blender.com",
     "APPLE_APP_ID": "MG3P8Y5CMV.com.trimixblender.barefootblender",
-    // Empty until the owner adds the SHA-256 fingerprint of Google Play's app signing key. It is public.
-    // Until then Android opens no app. Separate several with commas.
-    "ANDROID_SIGNERS": "",
+    // The SHA-256 fingerprint of Google Play's app signing key, from Play Console. It is public. Builds
+    // signed with any other key don't open from the link. Separate several with commas.
+    "ANDROID_SIGNERS": "11:D8:9E:F2:31:51:3A:15:EE:3C:12:F9:96:1D:F6:70:FC:53:6A:04:64:63:BE:70:5D:D0:AE:B7:01:33:3F:A3",
     // Empty until the owner creates Blender's web client. A provider without its ID is unavailable.
     "GOOGLE_CLIENT_ID": "",
     "APPLE_SERVICES_ID": "com.trimixblender.barefootblender.web"
