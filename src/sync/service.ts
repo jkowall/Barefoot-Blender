@@ -1,0 +1,152 @@
+/**
+ * When this tab syncs. Nothing starts until the person has started syncing on this device: until then
+ * no request is made. From then on it syncs when the app opens, a few seconds after a change, when the
+ * app comes back into view or online, every few minutes in view, and when asked. One tab at a time.
+ */
+import type { AccountClient } from "../auth/client";
+import type { SyncCall } from "./call";
+import { waitingCount } from "./records";
+import { runSync, type SyncOutcome } from "./run";
+import type { RecordStore } from "./store";
+
+/** Runs the work while no other tab syncs. `wait`: until it can, else `busy` at once when another tab does. */
+export type Exclusive = <T>(work: () => Promise<T>, wait: boolean) => Promise<T | "busy">;
+
+export type SyncStatus = { running: boolean; outcome?: SyncOutcome };
+
+export type ServiceOptions = {
+  store: RecordStore;
+  call: SyncCall;
+  session: AccountClient["session"];
+  exclusive: Exclusive;
+  onStatus: (status: SyncStatus) => void;
+  /** False while the app is out of view, or Settings is open and a value may be half typed. */
+  mayRun: () => boolean;
+};
+
+export type SyncService = {
+  /** The person chose to sync this device with this account. */
+  begin: (accountId: string) => Promise<void>;
+  /** The person asked, or signed in or out. */
+  now: () => Promise<void>;
+  /** Something changed here. */
+  changed: () => void;
+  /** The app came into view, the device came online, or Settings closed. */
+  returned: () => void;
+  /** The app is going out of view: what waits goes now, since a timer may not run there. */
+  leaving: () => void;
+};
+
+export const AFTER_CHANGE_MS = 5_000;
+export const REGULAR_MS = 5 * 60_000;
+export const FIRST_RETRY_MS = 30_000;
+/** A return this soon after a finished sync asks for no other. */
+export const FRESH_MS = 60_000;
+
+/** Endings that a timer would only meet again. */
+const WAITS_FOR_PERSON: readonly SyncOutcome[] = ["signed-out", "off", "other-account"];
+
+export const createSyncService = ({ store, call, session, exclusive, onStatus, mayRun }: ServiceOptions): SyncService => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let dueAt = Number.POSITIVE_INFINITY;
+  let current: Promise<void> | undefined;
+  let failures = 0;
+  let finishedAt = Number.NEGATIVE_INFINITY;
+  let status: SyncStatus = { running: false };
+
+  const report = (next: SyncStatus): void => {
+    status = next;
+    onStatus(next);
+  };
+
+  const plan = (ms: number): void => {
+    clearTimeout(timer);
+    dueAt = Date.now() + ms;
+    timer = setTimeout(() => {
+      dueAt = Number.POSITIVE_INFINITY;
+      // Out of view the timer is left to run out: the return starts the next sync.
+      if (mayRun()) void attempt();
+    }, ms);
+  };
+
+  const outcomeFor = async (accountId: string | undefined, asked: boolean): Promise<SyncOutcome | "busy"> => {
+    const signedIn = await session();
+    if (!signedIn.ok) {
+      const { failure } = signedIn;
+      if (failure === "unavailable") return "off";
+      return failure === "signed-out" || failure === "offline" || failure === "rate-limited" ? failure : "server";
+    }
+    if (!signedIn.value.signedIn) return "signed-out";
+    // What the person agreed to was said of one account. Another tab may have signed in to another since.
+    if (accountId !== undefined && accountId !== signedIn.value.accountId) return "account-changed";
+    const account = signedIn.value.accountId;
+    return exclusive(() => runSync({ store, call, accountId: account, begin: accountId !== undefined}), asked);
+  };
+
+  const sync = async (accountId: string | undefined, asked: boolean): Promise<void> => {
+    if (accountId === undefined && store.get().pairing === undefined) return;
+    const before = status;
+    report({ ...before, running: true });
+    const outcome = await outcomeFor(accountId, asked).catch((): SyncOutcome => "server");
+    if (outcome === "busy") {
+      // The other tab sends what waits here too, unless it had passed that point.
+      report({ ...before, running: false });
+      plan(FIRST_RETRY_MS);
+      return;
+    }
+    report({ running: false, outcome });
+    if (outcome === "done") {
+      failures = 0;
+      finishedAt = Date.now();
+      plan(waitingCount(store.get()) > 0 ? AFTER_CHANGE_MS : REGULAR_MS);
+    } else if (WAITS_FOR_PERSON.includes(outcome)) {
+      clearTimeout(timer);
+      dueAt = Number.POSITIVE_INFINITY;
+    } else {
+      plan(Math.min(FIRST_RETRY_MS * 2 ** failures, REGULAR_MS));
+      failures += 1;
+    }
+  };
+
+  const attempt = async (accountId?: string, asked = false): Promise<void> => {
+    while (current !== undefined) {
+      await current;
+      // The one that ran did what this one would, unless the person asked.
+      if (!asked) return;
+    }
+    clearTimeout(timer);
+    current = sync(accountId, asked).finally(() => {
+      current = undefined;
+    });
+    return current;
+  };
+
+  return {
+    begin: (accountId) => attempt(accountId, true),
+    now: () => attempt(undefined, true),
+    changed() {
+      // After a failure the planned retry sends this too, and some endings wait for the person.
+      if (failures > 0 || (status.outcome !== undefined && WAITS_FOR_PERSON.includes(status.outcome))) return;
+      if (store.get().pairing === undefined || waitingCount(store.get()) === 0) return;
+      if (dueAt > Date.now() + AFTER_CHANGE_MS) plan(AFTER_CHANGE_MS);
+    },
+    returned() {
+      if (!mayRun()) return;
+      if (Date.now() - finishedAt >= FRESH_MS || waitingCount(store.get()) > 0) void attempt();
+      else plan(REGULAR_MS);
+    },
+    leaving() {
+      // Only what a change planned: after a failure or for the person to settle, it waits its turn.
+      if (dueAt <= Date.now() + AFTER_CHANGE_MS && waitingCount(store.get()) > 0) void attempt();
+    }
+  };
+};
+
+const LOCK = "blender-sync";
+
+/** The browser's lock across its tabs. Without one, each page is still applied whole or not at all. */
+export const browserLock: Exclusive = async (work, wait) => {
+  const locks = (navigator as { locks?: LockManager }).locks;
+  if (locks === undefined) return work();
+  return locks.request(LOCK, wait ? {} : { ifAvailable: true }, async (lock) => (lock === null ? ("busy" as const) : work()));
+};

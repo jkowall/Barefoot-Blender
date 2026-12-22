@@ -78,3 +78,8 @@
 .account-times dd {
   margin: 0;
 }
+
+.account-lines {
+  margin: 0;
+  padding-left: 1.2em;
+}

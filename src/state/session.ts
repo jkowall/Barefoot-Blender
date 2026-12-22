@@ -1,6 +1,6 @@
 import { create, type StoreApi } from "zustand";
 import { persist } from "zustand/middleware";
-import type { FillCostBasis, MultiGasFillOrderMode } from "../utils/calculations";
+import type { FillCostBasis, GasSelection, MultiGasFillOrderMode } from "../utils/calculations";
 
 export type StandardBlendStageKind = "helium" | "oxygen" | "topoff";
 export type StandardBlendStageTemperaturesF = Partial<Record<StandardBlendStageKind, number>>;
@@ -21,6 +21,8 @@ export type StandardBlendInput = {
   stageTemperaturesF?: StandardBlendStageTemperaturesF;
   stageTemperatureTouched?: StandardBlendStageTemperatureTouched;
   topGasId: string;
+  /** The selected top-off gas as it was, once the gas list no longer has that mix. topGasId then names it. */
+  keptGas?: GasSelection;
 };
 
 export type GasSourceInput = {
@@ -85,6 +87,8 @@ export type TopOffInput = {
   resultTemperatureF?: number;
   resultTemperatureTouched?: boolean;
   topGasId: string;
+  /** The selected top-off gas as it was, once the gas list no longer has that mix. topGasId then names it. */
+  keptGas?: GasSelection;
 };
 
 export type StandardBlendHistoryEntry = {
@@ -98,6 +102,9 @@ export type StandardBlendHistoryEntry = {
   targetHe: number;
   topGasId: string;
   topGasName: string;
+  /** The gas's mix. Absent from older entries. */
+  topGasO2?: number;
+  topGasHe?: number;
   tankSizeCuFt?: number;
   tankRatedPressurePsi?: number;
   startTemperatureF?: number;

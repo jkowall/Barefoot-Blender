@@ -16,7 +16,10 @@ import {
   type Provider
 } from "../auth";
 import { nativeClientOptions, startNativeSignIn } from "../auth/native";
+import { useSyncStore } from "../sync/status";
+import { OUTCOMES, SYNC } from "../sync/words";
 import { isNativeApp } from "../utils/platform";
+import { SyncPanel } from "./SyncPanel";
 import "./AccountDialog.css";
 
 const native = isNativeApp();
@@ -30,10 +33,13 @@ type View =
   | { kind: "unreachable" }
   // The sign-in changed between the two reads, so what they say cannot be put together.
   | { kind: "changed" }
-  | { kind: "signed-out"; names: Names }
+  | { kind: "signed-out"; names: Names; sync: boolean }
   | {
       kind: "signed-in";
       names: Names;
+      // Whether this build syncs and the server takes records.
+      sync: boolean;
+      accountId: string;
       // The session this view shows. Every write names it, so it cannot act on another account.
       sessionId: string;
       providers: readonly Provider[];
@@ -48,17 +54,18 @@ type Message = (typeof OUTCOME_MESSAGES)[keyof typeof OUTCOME_MESSAGES];
  * again. Coming back from a provider is hearing it too.
  */
 const readView = async (seenOnRef: { current: boolean }): Promise<View> => {
-  const { accounts, names } = await client.health();
+  const { accounts, sync: serverSyncs, names } = await client.health();
+  const sync = __SYNC__ && serverSyncs;
   if (accounts === "off") return { kind: "unavailable" };
   if (accounts === "no-answer") return { kind: seenOnRef.current ? "unreachable" : "unavailable" };
   seenOnRef.current = true;
   const session = await client.session();
   if (!session.ok) return { kind: session.failure === "unavailable" ? "unavailable" : "unreachable" };
-  if (!session.value.signedIn) return { kind: "signed-out", names };
+  if (!session.value.signedIn) return { kind: "signed-out", names, sync };
   const sessions = await client.sessions();
   // The session can end between the two requests: then this browser is signed out, not signed in with a
   // list that failed.
-  if (!sessions.ok && sessions.failure === "signed-out") return { kind: "signed-out", names };
+  if (!sessions.ok && sessions.failure === "signed-out") return { kind: "signed-out", names, sync };
   if (!sessions.ok && sessions.failure === "unavailable") return { kind: "unavailable" };
   // Another tab can replace the shared cookie between the two requests: the list is then another
   // session's, and is never shown beside this one's sign-in methods.
@@ -66,6 +73,8 @@ const readView = async (seenOnRef: { current: boolean }): Promise<View> => {
   return {
     kind: "signed-in",
     names,
+    sync,
+    accountId: session.value.accountId,
     sessionId: session.value.sessionId,
     providers: session.value.providers,
     sessions: sessions.ok ? sessions.value : "failed"
@@ -79,7 +88,7 @@ type AccountDialogProps = { onClose: () => void };
 
 /**
  * Sign-in and the account. It reads the account when it opens and after every action. Sign-in is a
- * full-page navigation to the server, or in the iOS and Android apps a page in the phone's browser. Nothing here changes what this device stores.
+ * full-page navigation to the server, or in the iOS and Android apps a page in the phone's browser. Only starting to sync, in SyncPanel, changes what this device stores.
  */
 const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
   const titleId = useId();
@@ -88,6 +97,9 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
   const [busy, setBusy] = useState(false);
   // The session the delete confirmation was opened for. It shows only while the view shows that session.
   const [confirmingFor, setConfirmingFor] = useState<string | null>(null);
+  // The account the person is asked about adding this device to.
+  const [addingTo, setAddingTo] = useState<string | null>(null);
+  const isPaired = useSyncStore((state) => state.accountId !== undefined);
   const [cameBackWith] = useState(peekAccountOutcome);
   // Each message has its own key, so one that reads the same as the last is still announced.
   const [message, setMessage] = useState<{ value: Message; key: number } | null>(
@@ -109,11 +121,14 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
   useEffect(() => {
     clearAccountOutcome();
     void refresh();
+    // In the iOS and Android apps a sign-in comes back without a reload.
+    if (__SYNC__ && cameBackWith !== undefined) useSyncStore.getState().now();
     // Back from a provider's page can restore this page from the browser's cache as it was left, with the
     // buttons held. What it shows may be long out of date, so it is read again.
     const restored = (event: PageTransitionEvent): void => {
       if (!event.persisted) return;
       setConfirmingFor(null);
+      setAddingTo(null);
       setView({ kind: "checking", again: true });
       void refresh();
     };
@@ -122,7 +137,7 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
       window.removeEventListener("pageshow", restored);
       latestReadRef.current += 1;
     };
-  }, [refresh]);
+  }, [cameBackWith, refresh]);
 
   const readAgain = (): void => {
     headingRef.current?.focus();
@@ -139,6 +154,8 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
       key: (last?.key ?? 0) + 1
     }));
     readAgain();
+    // Signing out or deleting the account pauses sync, and the menu says so.
+    if (__SYNC__) useSyncStore.getState().now();
   };
 
   // With `linkTo`, the session this view shows, links the provider to its account and to no other.
@@ -187,7 +204,8 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
             {view.kind === "signed-out" && (
               <>
                 <p>{ACCOUNT.intro}</p>
-                <p>{ACCOUNT.recordsStay}</p>
+                <p>{view.sync || isPaired ? `${SYNC.accountHolds} ${SYNC.signInNote}` : ACCOUNT.recordsStay}</p>
+                {isPaired && <p>{OUTCOMES["signed-out"]}</p>}
                 <div className="account-buttons">
                   {PROVIDERS.map((provider) => (
                     <Button disabled={busy} key={provider} onClick={() => signIn(provider)}>
@@ -201,7 +219,11 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
 
             {view.kind === "signed-in" && (
               <>
-                <p>{ACCOUNT.recordsStay}</p>
+                {view.sync || isPaired ? (
+                  <SyncPanel accountId={view.accountId} busy={busy} onAddToOther={() => setAddingTo(view.accountId)} />
+                ) : (
+                  <p>{ACCOUNT.recordsStay}</p>
+                )}
 
                 <section className="account-part">
                   <h3>{ACCOUNT.methodsTitle}</h3>
@@ -322,6 +344,19 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
         }}
         open={view.kind === "signed-in" && confirmingFor === view.sessionId}
         title={ACCOUNT.confirmTitle}
+      />
+      <ConfirmDialog
+        body={SYNC.otherConfirmBody.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+        confirmLabel={SYNC.otherConfirm}
+        onCancel={() => setAddingTo(null)}
+        onConfirm={() => {
+          if (addingTo !== null) useSyncStore.getState().begin(addingTo);
+          setAddingTo(null);
+        }}
+        open={view.kind === "signed-in" && addingTo === view.accountId}
+        title={SYNC.otherConfirmTitle}
       />
     </>
   );

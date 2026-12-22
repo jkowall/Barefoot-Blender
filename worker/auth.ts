@@ -42,6 +42,8 @@ import { createSession, currentSession, sessionCookie, type Session } from "./se
 export interface Deps {
   readonly now: () => number;
   readonly fetch: typeof fetch;
+  /** How many versions one sync answer holds. Tests make it small. */
+  readonly pullPage?: number;
 }
 
 export const OAUTH_COOKIE = "__Host-blender_oauth";

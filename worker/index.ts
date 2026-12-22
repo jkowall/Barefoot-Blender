@@ -2,12 +2,13 @@
  * The Worker entry. Static assets are served by Workers Static Assets; this script runs first only
  * for /api/* (`assets.run_worker_first` in wrangler.jsonc).
  *
- * Sign-in is off unless AUTH_ENABLED is "true" (wrangler.jsonc). There is no sync yet, and health says so.
+ * Sign-in is off unless AUTH_ENABLED is "true", and sync unless SYNC_ENABLED is too (wrangler.jsonc).
  */
 import type { Env } from "./env";
 import { authEnabled, routeAuth, type Deps } from "./auth";
 import { error, json } from "./http";
 import { PROVIDER_NAMES } from "./providers";
+import { routeSync, syncEnabled } from "./sync";
 
 export async function handle(request: Request, env: Env, deps: Deps): Promise<Response> {
   const url = new URL(request.url);
@@ -16,9 +17,9 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
 
   try {
     if (path.length === 1 && path[0] === "health" && request.method === "GET") {
-      return json({ ok: true, accounts: authEnabled(env), sync: false, names: PROVIDER_NAMES });
+      return json({ ok: true, accounts: authEnabled(env), sync: syncEnabled(env), names: PROVIDER_NAMES });
     }
-    return (await routeAuth(request, env, path, deps)) ?? error(404, "not-found");
+    return (await routeAuth(request, env, path, deps)) ?? (await routeSync(request, env, path, deps)) ?? error(404, "not-found");
   } catch (cause) {
     // No request data in the log: only the error's own message.
     console.error("api error", cause instanceof Error ? cause.message : "unknown");

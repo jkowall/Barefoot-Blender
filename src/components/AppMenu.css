@@ -1,5 +1,6 @@
 /* The menu buttons in the header, and the parts of the menu the shared package leaves to each app. */
 .app-menu-button {
+  position: relative;
   display: grid;
   width: 48px;
   height: 48px;
@@ -12,6 +13,24 @@
   color: var(--bf-text-muted);
   background: transparent;
   cursor: pointer;
+}
+
+/* Sync needs the person. The menu says why. */
+.app-menu-mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 2px solid var(--bf-bg);
+  border-radius: 50%;
+  color: var(--bf-caution-ink);
+  background: var(--bf-caution);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .app-avatar {

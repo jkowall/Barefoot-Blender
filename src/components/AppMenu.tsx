@@ -2,6 +2,8 @@ import { AppSwitcher, AppsIcon, GuideIcon, Menu, PersonIcon, SettingsIcon } from
 import { useState, useSyncExternalStore, type JSX } from "react";
 import { useProfileStore } from "../state/profile";
 import "./AppMenu.css";
+import { needsAttention, useSyncStore } from "../sync/status";
+import { menuLine } from "../sync/words";
 import { BAREFOOT_APPS } from "../utils/barefootApps";
 import { initialsOf } from "../utils/initials";
 
@@ -45,6 +47,9 @@ type AppMenuProps = {
  */
 const AppMenu = ({ onOpenSettings, onOpenAccount, onAddName }: AppMenuProps): JSX.Element => {
   const name = useProfileStore((state) => state.name).trim();
+  const sync = useSyncStore();
+  const accountLine = menuLine(sync);
+  const attention = __SYNC__ && needsAttention(sync);
   const isWide = useIsWide();
   const [open, setOpen] = useState<"profile" | "apps" | null>(null);
 
@@ -70,12 +75,17 @@ const AppMenu = ({ onOpenSettings, onOpenAccount, onAddName }: AppMenuProps): JS
       )}
       <button
         aria-haspopup="dialog"
-        aria-label={name === "" ? "Menu" : `Menu, ${name}`}
+        aria-label={["Menu", name, attention ? accountLine : ""].filter((part) => part !== "").join(", ")}
         className="app-menu-button"
         type="button"
         onClick={() => setOpen("profile")}
       >
         <Avatar name={name} />
+        {attention && (
+          <span aria-hidden="true" className="app-menu-mark">
+            !
+          </span>
+        )}
       </button>
 
       <Menu
@@ -101,7 +111,7 @@ const AppMenu = ({ onOpenSettings, onOpenAccount, onAddName }: AppMenuProps): JS
             : [
                 {
                   title: "Account",
-                  value: "Sign in, or manage your account",
+                  value: accountLine,
                   icon: <PersonIcon />,
                   onChoose: closeThen(onOpenAccount)
                 }

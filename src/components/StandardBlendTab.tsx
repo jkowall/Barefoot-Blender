@@ -49,6 +49,7 @@ import {
   temperatureUnitLabel,
   toDisplayTemperatureInput
 } from "../utils/temperature";
+import { KEPT_GAS_HINT, isGasKept, keepGas, withKeptGas } from "../utils/keptGas";
 import { useClearableNumber } from "./useClearableNumber";
 import { fromDisplayPressure, resolveFillPressureDisplay, toDisplayPressure } from "../utils/units";
 import { resolveBlendPlanStopPressures } from "../utils/standardBlendPlan";
@@ -393,8 +394,24 @@ export const resolveStandardBlendFields = (
   targetHe: input.targetHe ?? 0
 });
 
-const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX.Element => {
+/**
+ * The top-off gas a reopened blend was made with, kept as it was when the gas list has no such mix. An
+ * older entry does not hold the mix, so its gas can be missing.
+ */
+export const resolveHistoryGas = (
+  entry: StandardBlendHistoryEntry,
+  gases: GasSelection[]
+): { gas?: GasSelection; isMissing: boolean } => {
+  const listed = gases.find((gas) => gas.id === entry.topGasId);
+  const { topGasO2: o2, topGasHe: he } = entry;
+  if (o2 === undefined || he === undefined) return { isMissing: listed === undefined };
+  if (listed?.o2 === o2 && listed.he === he) return { isMissing: false };
+  return { gas: keepGas({ id: entry.topGasId, name: entry.topGasName, o2, he }), isMissing: false };
+};
+
+const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }: Props): JSX.Element => {
   const standardBlend = useSessionStore((state) => state.standardBlend);
+  const topOffOptions = useMemo(() => withKeptGas(listedGases, standardBlend), [listedGases, standardBlend]);
   const standardBlendHistory = useSessionStore((state) => state.standardBlendHistory);
   const setStandardBlend = useSessionStore((state) => state.setStandardBlend);
   const addStandardBlendHistory = useSessionStore((state) => state.addStandardBlendHistory);
@@ -407,6 +424,8 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
   const [sensitivityDeltaPsi, setSensitivityDeltaPsi] = useState(0);
   const [planOpen, setPlanOpen] = useState(false);
   const [costOpen, setCostOpen] = useState(false);
+  // The gas of a reopened blend that this device does not have, so another one is selected.
+  const [missingGas, setMissingGas] = useState<string | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<StandardBlendHistoryEntry | "all" | null>(null);
   const { tankSizeCuFt, tankRatedPressurePsi } = resolveInputTankContext(
     standardBlend,
@@ -658,6 +677,8 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
         targetHe: resolvedInput.targetHe ?? 0,
         topGasId: selectedTopGas.id,
         topGasName: selectedTopGas.name,
+        topGasO2: selectedTopGas.o2,
+        topGasHe: selectedTopGas.he,
         tankSizeCuFt,
         tankRatedPressurePsi,
         startTemperatureF,
@@ -686,6 +707,8 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
   };
 
   const applyHistory = (entry: StandardBlendHistoryEntry): void => {
+    const { gas, isMissing } = resolveHistoryGas(entry, listedGases);
+    setMissingGas(isMissing ? entry.topGasName : null);
     setStandardBlend({
       startO2: entry.startO2,
       startHe: entry.startHe,
@@ -700,7 +723,8 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
       settledTemperatureF: entry.settledTemperatureF ?? standardBlend.settledTemperatureF,
       stageTemperaturesF: entry.stageTemperaturesF,
       stageTemperatureTouched: resolveHistoryStageTemperatureTouched(entry),
-      topGasId: entry.topGasId
+      topGasId: gas?.id ?? entry.topGasId,
+      keptGas: gas
     });
     setResult(null);
     setRealGasResult(null);
@@ -1002,9 +1026,17 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
           label="Select Gas"
           value={selectedTopGas?.id ?? ""}
           options={topOffOptions.map((option) => ({ value: option.id, label: formatGasOptionLabel(option) }))}
-          onChange={(value) => updateField("topGasId", value)}
-          hint="What gas is being used other than oxygen and helium?"
+          onChange={(value) => {
+            setMissingGas(null);
+            updateField("topGasId", value);
+          }}
+          hint={isGasKept(standardBlend) ? KEPT_GAS_HINT : "What gas is being used other than oxygen and helium?"}
         />
+        {missingGas !== null && selectedTopGas && (
+          <Notice tone="caution" title="Check the top-off gas">
+            {`The blend you opened used ${missingGas}, which is not in your gas list. ${selectedTopGas.name} is selected instead.`}
+          </Notice>
+        )}
         <Button variant="primary" size="large" block onClick={onCalculate}>
           Calculate
         </Button>

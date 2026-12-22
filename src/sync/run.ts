@@ -1,0 +1,66 @@
+/** One sync: calls the server until nothing waits here and nothing is left to read there. */
+import type { SyncCall } from "./call";
+import { applyPage, nextBatch, pair, refuse, restamp, retryHeld, waitingCount } from "./records";
+import type { RecordStore } from "./store";
+
+export type SyncOutcome =
+  | "done"
+  | "offline"
+  | "server"
+  | "rate-limited"
+  | "off"
+  | "signed-out"
+  /** Another tab signed in to another account while this ran. */
+  | "account-changed"
+  /** Signed in to another account than the one this device syncs with. Waits for the person. */
+  | "other-account"
+  /** The browser could not save what came. */
+  | "storage";
+
+export type RunOptions = {
+  store: RecordStore;
+  call: SyncCall;
+  accountId: string;
+  /** The person chose to sync this device with this account. */
+  begin: boolean;
+  now?: () => number;
+  newId?: () => string;
+};
+
+const MAX_RESTAMPS = 3;
+
+export const runSync = async (options: RunOptions): Promise<SyncOutcome> => {
+  const { store, call, accountId, now = Date.now, newId = () => crypto.randomUUID() } = options;
+  if (store.get().pairing?.accountId !== accountId) {
+    if (!options.begin) return "other-account";
+    if (!store.commit((set) => pair(set, accountId, newId()))) return "storage";
+  }
+  const pairingId = store.get().pairing?.id;
+  if (!store.commit((set) => retryHeld(set, now()))) return "storage";
+
+  let restamps = 0;
+  for (;;) {
+    const { pairing } = store.get();
+    // Another tab paired this device with another account.
+    if (pairing === undefined || pairing.id !== pairingId) return "account-changed";
+    const batch = nextBatch(store.get(), pairing);
+    const result = await call(batch);
+    if (store.get().pairing?.id !== pairingId) return "account-changed";
+    switch (result.kind) {
+      case "page":
+        if (!store.commit((set) => (set.pairing?.id === pairingId ? applyPage(set, batch, result.page, now()) : set))) return "storage";
+        if (!result.page.more && waitingCount(store.get()) === 0) return "done";
+        break;
+      case "entry-refused":
+        if (!store.commit((set) => refuse(set, result.entry, result.reason))) return "storage";
+        break;
+      case "conflicting-version":
+        restamps += 1;
+        if (restamps > MAX_RESTAMPS) return "server";
+        if (!store.commit((set) => restamp(set, result.conflicts, now()))) return "storage";
+        break;
+      default:
+        return result.kind;
+    }
+  }
+};
