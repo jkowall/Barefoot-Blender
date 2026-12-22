@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type JSX } from "react";
-import { NavBar, Toggle, type NavItem } from "barefoot-design";
+import { NavBar, TankIcon, Toggle, type NavItem } from "barefoot-design";
 import { useSettingsStore } from "./state/settings";
 import { captureAccountReturn, holdAccountOutcome, peekAccountOutcome } from "./auth/accountReturn";
 import { listTopOffOptions } from "./utils/calculations";
@@ -21,7 +21,7 @@ import SettingsPanel from "./components/SettingsPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SafetyAcknowledgement from "./components/SafetyAcknowledgement";
 import SubscriptionPaywall from "./components/SubscriptionPaywall";
-import { CalculatorIcon, MixIcon, TankIcon, TopOffIcon } from "./components/icons";
+import { CalculatorIcon, MixIcon, TopOffIcon } from "./components/icons";
 import BugReportDialog from "./components/BugReportDialog";
 
 const APP_VERSION = __APP_VERSION__;
