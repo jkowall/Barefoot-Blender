@@ -1,18 +1,33 @@
-import { useEffect, useId, useRef, useState, type JSX } from "react";
+import { useId, useState, type JSX } from "react";
+import { Button, CloseIcon, ConfirmDialog, DeleteIcon, DialogFrame, IconButton, NumberRow, PlusIcon, SegmentedChoice, SelectField, TextField, Toggle, type ChoiceOption } from "barefoot-design";
 import {
   useSettingsStore,
+  type Appearance,
   type GasDefinition,
   type DepthUnit,
   type GasModel,
   type PressureUnit,
   type TemperatureUnit
 } from "../state/settings";
-import { PROFILE_NAME_MAX_LENGTH, useProfileStore } from "../state/profile";
+import { useProfileStore } from "../state/profile";
 import { formatPercentage } from "../utils/format";
 import { GAS_NAME_MAX_LENGTH, sanitizeGasName } from "../utils/gasNames";
 import { NumberInput } from "./NumberInput";
-import { SelectInput } from "./SelectInput";
+import { Notice } from "./Notice";
 
+type SettingsTab = "general" | "gases" | "pricing" | "about";
+
+const settingsTabs: ChoiceOption<SettingsTab>[] = [
+  { value: "general", label: "General" },
+  { value: "gases", label: "Gases" },
+  { value: "pricing", label: "Pricing" },
+  { value: "about", label: "About" }
+];
+const appearances: ChoiceOption<Appearance>[] = [
+  { value: "dark", label: "Dark" },
+  { value: "sunlight", label: "Sunlight" },
+  { value: "device", label: "Match device" }
+];
 const pressureUnits: PressureUnit[] = ["psi", "bar"];
 const depthUnits: DepthUnit[] = ["ft", "m"];
 const temperatureUnits: TemperatureUnit[] = ["f", "c"];
@@ -27,19 +42,14 @@ type SettingsPanelProps = {
 
 const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPanelProps): JSX.Element => {
   const settings = useSettingsStore();
-  const [activeTab, setActiveTab] = useState<"general" | "gases" | "pricing" | "about">("general");
   const name = useProfileStore((state) => state.name);
   const setName = useProfileStore((state) => state.setName);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const nameId = useId();
-
-  // An effect, not autoFocus: the menu is still a modal dialog while this mounts, and gives the focus
-  // back to its own button when it closes.
-  useEffect(() => {
-    if (focusName) nameRef.current?.focus();
-  }, [focusName]);
+  const titleId = useId();
+  const [activeTab, setActiveTab] = useState<SettingsTab>("general");
+  const [gasToRemove, setGasToRemove] = useState<GasDefinition | null>(null);
 
   const {
+    setAppearance,
     setPressureUnit,
     setDepthUnit,
     setTemperatureUnit,
@@ -67,125 +77,86 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
   };
 
   return (
-    <div className="settings-panel">
-      <div className="card settings-card">
-        <div className="settings-header">
-          <h2>Settings</h2>
-          <div className="settings-tabs">
-            <button
-              className={`settings-tab-button ${activeTab === "general" ? "active" : ""}`}
-              onClick={() => setActiveTab("general")}
-            >
-              General
-            </button>
-            <button
-              className={`settings-tab-button ${activeTab === "gases" ? "active" : ""}`}
-              onClick={() => setActiveTab("gases")}
-            >
-              Gases
-            </button>
-            <button
-              className={`settings-tab-button ${activeTab === "pricing" ? "active" : ""}`}
-              onClick={() => setActiveTab("pricing")}
-            >
-              Pricing
-            </button>
-            <button
-              className={`settings-tab-button ${activeTab === "about" ? "active" : ""}`}
-              onClick={() => setActiveTab("about")}
-            >
-              About
-            </button>
-          </div>
-        </div>
+    <>
+    <DialogFrame open presentation="modal" onCancel={onClose} titleId={titleId} focusSelector={focusName ? "[name=profile-name]" : ".bf-choice__input:checked"}>
+      <div className="bf-dialog__panel">
+        <header className="bf-dialog__header">
+          <h2 className="bf-dialog__title" id={titleId}>Settings</h2>
+          <IconButton icon={<CloseIcon />} label="Close" onClick={onClose} variant="quiet" />
+        </header>
+        <SegmentedChoice
+          label="Settings section"
+          joined
+          value={activeTab}
+          options={settingsTabs}
+          onChange={setActiveTab}
+        />
 
-        <div className="settings-content-scroll">
+        <div className="settings-content">
           {activeTab === "general" && (
             <>
-              <div className="section-title">You</div>
-              <div className="field">
-                <label htmlFor={nameId}>Name (optional)</label>
-                <input
-                  aria-describedby={`${nameId}-hint`}
-                  autoComplete="name"
-                  id={nameId}
-                  maxLength={PROFILE_NAME_MAX_LENGTH}
-                  ref={nameRef}
-                  type="text"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </div>
-              <div className="table-note" id={`${nameId}-hint`}>
-                Your initials show on the menu button. Your name stays on this device and is never synced or sent.
-              </div>
+              <div className="section-title">Appearance</div>
+              <SegmentedChoice
+                label="Appearance"
+                joined
+                value={settings.appearance}
+                options={appearances}
+                onChange={setAppearance}
+              />
 
-              <div className="section-title" style={{ marginTop: 16 }}>Units</div>
+              <div className="section-title">You</div>
+              <TextField
+                label="Name (optional)"
+                name="profile-name"
+                hint="Your initials show on the menu button. Your name stays on this device and is never synced or sent."
+                value={name}
+                onChange={setName}
+              />
+
+              <div className="section-title">Units</div>
               <div className="grid two">
-                <SelectInput
+                <SelectField
                   label="Pressure"
                   value={settings.pressureUnit}
-                  onChange={(event) => setPressureUnit(event.target.value as PressureUnit)}
-                >
-                  {pressureUnits.map((unit) => (
-                    <option key={unit} value={unit}>
-                      {unit.toUpperCase()}
-                    </option>
-                  ))}
-                </SelectInput>
-                <SelectInput
+                  options={pressureUnits.map((unit) => ({ value: unit, label: unit.toUpperCase() }))}
+                  onChange={(value) => setPressureUnit(value as PressureUnit)}
+                />
+                <SelectField
                   label="Depth"
                   value={settings.depthUnit}
-                  onChange={(event) => setDepthUnit(event.target.value as DepthUnit)}
-                >
-                  {depthUnits.map((unit) => (
-                    <option key={unit} value={unit}>
-                      {unit.toUpperCase()}
-                    </option>
-                  ))}
-                </SelectInput>
-                <SelectInput
+                  options={depthUnits.map((unit) => ({ value: unit, label: unit.toUpperCase() }))}
+                  onChange={(value) => setDepthUnit(value as DepthUnit)}
+                />
+                <SelectField
                   label="Temperature"
                   value={settings.temperatureUnit}
-                  onChange={(event) => setTemperatureUnit(event.target.value as TemperatureUnit)}
-                >
-                  {temperatureUnits.map((unit) => (
-                    <option key={unit} value={unit}>
-                      {unit.toUpperCase()}
-                    </option>
-                  ))}
-                </SelectInput>
+                  options={temperatureUnits.map((unit) => ({ value: unit, label: unit.toUpperCase() }))}
+                  onChange={(value) => setTemperatureUnit(value as TemperatureUnit)}
+                />
               </div>
 
-              <div className="section-title" style={{ marginTop: 16 }}>Calculation Model</div>
-              <SelectInput
+              <div className="section-title">Calculation Model</div>
+              <SelectField
                 label="Gas model"
                 value={settings.gasModel}
-                onChange={(event) => setGasModel(event.target.value as GasModel)}
-              >
-                {gasModels.map((model) => (
-                  <option key={model} value={model}>
-                    {model === "ideal" ? "Ideal partial pressure (training)" : "GERG-2008 real gas (default)"}
-                  </option>
-                ))}
-              </SelectInput>
+                options={gasModels.map((model) => ({ value: model, label: model === "ideal" ? "Ideal partial pressure (training)" : "GERG-2008 real gas (default)" }))}
+                onChange={(value) => setGasModel(value as GasModel)}
+              />
               <div className="table-note">
                 GERG-2008 is the new-user default and applies temperature-aware O2/N2/He molar corrections in Standard Blend, Top-Off, and Multi-Gas, including fill-cost gas volumes. Ideal partial pressure remains available for training and comparison. Always analyze the finished mix.
               </div>
 
-              <div className="section-title" style={{ marginTop: 16 }}>Defaults</div>
+              <div className="section-title">Defaults</div>
               <div className="grid two">
                 <NumberInput
                   label="Max PPO2"
-                  min={0}
-                  step={0.05}
+                  unit="ATA"
                   value={settings.defaultMaxPPO2}
                   onChange={(val) => setDefaultMaxPPO2(val === undefined ? undefined : Math.max(0, val))}
                 />
                 <NumberInput
                   label="Contingency PPO2"
-                  min={0}
-                  step={0.05}
+                  unit="ATA"
                   value={settings.defaultContingencyPPO2}
                   onChange={(val) => setDefaultContingencyPPO2(val === undefined ? undefined : Math.max(0, val))}
                 />
@@ -196,66 +167,55 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
           {activeTab === "gases" && (
             <>
               <div className="section-title">Equivalent Narcotic Gas</div>
-              <SelectInput
+              <Toggle
                 label="Oxygen is narcotic?"
-                value={settings.oxygenIsNarcotic ? "yes" : "no"}
-                onChange={(event) =>
-                  setOxygenIsNarcotic(event.target.value === "yes")
-                }
-              >
-                <option value="no">No</option>
-                <option value="yes">Yes</option>
-              </SelectInput>
+                description="Used in END and Best Mix."
+                checked={settings.oxygenIsNarcotic}
+                onChange={setOxygenIsNarcotic}
+              />
 
-              <div className="section-title" style={{ marginTop: 16 }}>Custom Banked Gases</div>
+              <div className="section-title">Custom Banked Gases</div>
               {settings.customGases.map((gas) => (
-                <div key={gas.id} className="card" style={{ marginBottom: 12 }}>
-                  <div className="field">
-                    <label>Name</label>
-                    <input
-                      type="text"
-                      maxLength={GAS_NAME_MAX_LENGTH}
-                      value={sanitizeGasName(gas.name)}
-                      onChange={(event) => handleGasChange(gas, { name: event.target.value })}
-                    />
-                  </div>
-                  <div className="grid two">
+                <div key={gas.id} className="card">
+                  <TextField
+                    label="Name"
+                    maxLength={GAS_NAME_MAX_LENGTH}
+                    value={sanitizeGasName(gas.name)}
+                    onChange={(name) => handleGasChange(gas, { name })}
+                  />
+                  <NumberRow label={`${gas.name} mix`}>
                     <NumberInput
-                      label="O2 %"
-                      min={0}
-                      max={100}
-                      step={0.1}
+                      label="O2"
+                      unit="%"
                       value={gas.o2}
                       onChange={(val) =>
                         handleGasChange(gas, { o2: Math.min(100, Math.max(0, val ?? 0)) })
                       }
                     />
                     <NumberInput
-                      label="He %"
-                      min={0}
-                      max={100}
-                      step={0.1}
+                      label="He"
+                      unit="%"
                       value={gas.he}
                       onChange={(val) =>
                         handleGasChange(gas, { he: Math.min(100, Math.max(0, val ?? 0)) })
                       }
                     />
-                  </div>
+                  </NumberRow>
                   <div className="table-note">Remaining N2: {formatPercentage(Math.max(0, 100 - gas.o2 - gas.he))}</div>
                   {settings.customGases.length > 1 && (
                     <div className="settings-actions">
-                      <button className="settings-close" type="button" onClick={() => removeCustomGas(gas.id)}>
+                      <Button variant="destructive" icon={<DeleteIcon />} onClick={() => setGasToRemove(gas)}>
                         Remove
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
               ))}
 
               {settings.customGases.length < 6 && (
-                <button className="calculate-button" type="button" onClick={addGas}>
+                <Button icon={<PlusIcon />} block onClick={addGas}>
                   Add Gas
-                </button>
+                </Button>
               )}
             </>
           )}
@@ -265,41 +225,36 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
               <div className="section-title">Pricing</div>
               <div className="grid two">
                 <NumberInput
-                  label="O₂ Price ($/cu ft)"
-                  min={0}
-                  step={0.01}
+                  label="O₂ Price"
+                  unit="$/cu ft"
                   value={settings.pricePerCuFtO2}
                   onChange={(val) => setPricePerCuFtO2(val === undefined ? undefined : Math.max(0, val))}
                 />
                 <NumberInput
-                  label="He Price ($/cu ft)"
-                  min={0}
-                  step={0.01}
+                  label="He Price"
+                  unit="$/cu ft"
                   value={settings.pricePerCuFtHe}
                   onChange={(val) => setPricePerCuFtHe(val === undefined ? undefined : Math.max(0, val))}
                 />
                 <NumberInput
-                  label="Top-Off Gas Price ($/cu ft)"
-                  min={0}
-                  step={0.01}
+                  label="Top-Off Gas Price"
+                  unit="$/cu ft"
                   value={settings.pricePerCuFtTopOff}
                   onChange={(val) => setPricePerCuFtTopOff(val === undefined ? undefined : Math.max(0, val))}
                 />
               </div>
 
-              <div className="section-title" style={{ marginTop: 16 }}>Tank Defaults</div>
+              <div className="section-title">Tank Defaults</div>
               <div className="grid two">
                 <NumberInput
-                  label="Tank Size (cu ft)"
-                  min={1}
-                  step={1}
+                  label="Tank Size"
+                  unit="cu ft"
                   value={settings.defaultTankSizeCuFt}
                   onChange={(val) => setDefaultTankSizeCuFt(val === undefined ? undefined : Math.max(1, val))}
                 />
                 <NumberInput
-                  label="Tank Rated Pressure (PSI)"
-                  min={1}
-                  step={100}
+                  label="Tank Rated Pressure"
+                  unit="PSI"
                   value={settings.tankRatedPressure}
                   onChange={(val) => setTankRatedPressure(val === undefined ? undefined : Math.max(1, val))}
                 />
@@ -310,34 +265,46 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
 
           {activeTab === "about" && (
             <>
-              <div className="section-title">Safety</div>
-              <div className="warning">
+              <Notice tone="caution" title="Safety">
                 Barefoot Blender is for trained divers and fill station operators. Always analyze the
                 final cylinder with calibrated oxygen and helium analyzers before diving. Incorrect gas
                 blending can cause serious injury or death.
-              </div>
+              </Notice>
 
-              <div className="section-title" style={{ marginTop: 16 }}>Subscription</div>
+              <div className="section-title">Subscription</div>
               <div className="table-note">
                 Native app access is offered as Barefoot Blender Pro at $4.99/year. Purchase, restore,
                 cancellation, refund, and subscription management are handled by your store account.
               </div>
 
-              <div className="section-title" style={{ marginTop: 16 }}>Support</div>
-              <button className="settings-close" type="button" onClick={onReportBug}>
+              <div className="section-title">Support</div>
+              <Button onClick={onReportBug}>
                 Report bug
-              </button>
+              </Button>
             </>
           )}
         </div>
 
-        <div className="settings-footer">
-          <button className="settings-close" type="button" onClick={onClose}>
-            Save & Close
-          </button>
-        </div>
+        <footer className="bf-dialog__actions">
+          <Button onClick={onClose}>Save & Close</Button>
+        </footer>
       </div>
-    </div>
+    </DialogFrame>
+    {/* Beside the settings dialog, not in it: Escape would otherwise close both. */}
+    <ConfirmDialog
+      open={gasToRemove !== null}
+      title={`Remove ${gasToRemove?.name ?? "this gas"}?`}
+      body="The banked gas is deleted from this device. This can't be undone."
+      confirmLabel="Remove gas"
+      confirmTone="irreversible"
+      confirmIcon={<DeleteIcon />}
+      onCancel={() => setGasToRemove(null)}
+      onConfirm={() => {
+        if (gasToRemove) removeCustomGas(gasToRemove.id);
+        setGasToRemove(null);
+      }}
+    />
+    </>
   );
 };
 

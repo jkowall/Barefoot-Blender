@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type JSX } from "react";
+import { NavBar, Toggle, type NavItem } from "barefoot-design";
 import { useSettingsStore } from "./state/settings";
 import { listTopOffOptions } from "./utils/calculations";
 import { isNativeApp } from "./utils/platform";
@@ -19,6 +20,7 @@ import SettingsPanel from "./components/SettingsPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SafetyAcknowledgement from "./components/SafetyAcknowledgement";
 import SubscriptionPaywall from "./components/SubscriptionPaywall";
+import { CalculatorIcon, MixIcon, TankIcon, TopOffIcon } from "./components/icons";
 import BugReportDialog from "./components/BugReportDialog";
 
 const APP_VERSION = __APP_VERSION__;
@@ -27,6 +29,15 @@ const REPO_URL = "https://github.com/jkowall/Barefoot-Blender";
 const SAFETY_ACK_KEY = "barefoot-blender-safety-acknowledged";
 
 type AppTab = "standard" | "topoff" | "multi" | "utilities";
+
+const APP_TABS: Record<AppTab, { title: string; label: string; icon: JSX.Element }> = {
+  standard: { title: "Standard Blend", label: "Blend", icon: <TankIcon /> },
+  topoff: { title: "Top-Off What-If", label: "Top-off", icon: <TopOffIcon /> },
+  multi: { title: "Multi-Gas Blend", label: "Multi-gas", icon: <MixIcon /> },
+  utilities: { title: "Utilities", label: "Utilities", icon: <CalculatorIcon /> }
+};
+
+const NAV_ITEMS: NavItem[] = Object.entries(APP_TABS).map(([key, { label, icon }]) => ({ key, label, icon, href: `#${key}` }));
 
 type BugReportRequest = {
   source: BugReportSource;
@@ -108,49 +119,22 @@ const App = (): JSX.Element => {
     <>
       <ErrorBoundary onReportBug={(error) => openBugReport("crash", error)}>
         <div className="app">
-          <header className="app-header">
-            <div className="app-brand">
-              <img className="app-logo" src="/logo-64.png" alt="Barefoot Blender logo" />
-              <div className="app-title-group">
-                <div className="app-title">Barefoot Blender</div>
-                <div className="app-subtitle">Trimix Gas Blending Toolkit</div>
+          <header className="bf-stage">
+            <div className="bf-stage__bar">
+              <div className="app-brand">
+                <img className="app-logo" src="/logo-192.png" alt="" />
+                <div>
+                  <h1 className="app-title">{APP_TABS[activeTab].title}</h1>
+                  <div className="app-subtitle">Barefoot Blender</div>
+                </div>
               </div>
-            </div>
-            <div className="app-actions">
-              <AppMenu onOpenSettings={() => setSettingsOpen("start")} onAddName={() => setSettingsOpen("name")} />
+              <div className="app-actions">
+                <AppMenu onOpenSettings={() => setSettingsOpen("start")} onAddName={() => setSettingsOpen("name")} />
+              </div>
             </div>
           </header>
 
-          <nav className="app-nav">
-            <button
-              className={`tab-button ${activeTab === "standard" ? "active" : ""}`}
-              type="button"
-              onClick={() => setActiveTab("standard")}
-            >
-              Standard Blend
-            </button>
-            <button
-              className={`tab-button ${activeTab === "topoff" ? "active" : ""}`}
-              type="button"
-              onClick={() => setActiveTab("topoff")}
-            >
-              Top-Off What-If
-            </button>
-            <button
-              className={`tab-button ${activeTab === "multi" ? "active" : ""}`}
-              type="button"
-              onClick={() => setActiveTab("multi")}
-            >
-              Multi-Gas Blend
-            </button>
-            <button
-              className={`tab-button ${activeTab === "utilities" ? "active" : ""}`}
-              type="button"
-              onClick={() => setActiveTab("utilities")}
-            >
-              Utilities
-            </button>
-          </nav>
+          <NavBar items={NAV_ITEMS} active={activeTab} onNavigate={(key) => setActiveTab(key as AppTab)} />
 
           <main className="content">
             {activeTab === "standard" && (
@@ -180,18 +164,15 @@ const App = (): JSX.Element => {
           </main>
 
           <footer className="app-footer">
+            <Toggle
+              label="Training Mode"
+              description="Shows the hand math under each result."
+              checked={settings.trainingModeEnabled}
+              onChange={settings.setTrainingModeEnabled}
+            />
             <span className="app-version">Version {APP_VERSION}</span>
             <span className="app-model-badge">Gas model: {gasModelLabel}</span>
             <div className="app-footer-links">
-              <button
-                aria-pressed={settings.trainingModeEnabled}
-                className={`training-mode-toggle ${settings.trainingModeEnabled ? "active" : ""}`}
-                type="button"
-                onClick={() => settings.setTrainingModeEnabled(!settings.trainingModeEnabled)}
-              >
-                Training Mode {settings.trainingModeEnabled ? "On" : "Off"}
-              </button>
-              <span className="app-footer-separator">•</span>
               <a className="app-footer-link" href={CHANGELOG_URL} target="_blank" rel="noopener noreferrer">
                 Release notes
               </a>

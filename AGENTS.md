@@ -25,7 +25,7 @@ Barefoot Blender is an offline-first Progressive Web App (PWA) and Capacitor-bas
 - **Native Mobile**: Capacitor iOS/Android projects under `ios/` and `android/`
 - **Subscriptions**: RevenueCat for native iOS/Android entitlement checks
 - **State Management**: Zustand (persisted to localStorage)
-- **Styling**: Vanilla CSS (`src/index.css`)
+- **Styling**: `barefoot-design` (shared tokens, fonts, controls) plus vanilla CSS for layout (`src/index.css`)
 - **Linting**: ESLint with TypeScript and React plugins
 - **Testing**: Vitest for unit and calculation regression tests
 
@@ -137,7 +137,7 @@ If blocked by missing requirements, state the blocker and propose the safest def
 - Global styles in `src/index.css`
 - Mobile-first responsive design
 - High contrast, large touch targets for dive shop environments
-- Dark theme with slate/blue color palette
+- Use the `--bf-*` tokens from `barefoot-design`, never raw colors; check both Dark and Sunlight
 
 ## Adding New Features
 

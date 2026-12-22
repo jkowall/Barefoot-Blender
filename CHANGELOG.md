@@ -6,10 +6,13 @@
 
 - **Profile Menu**: A round button in the header opens a menu with Settings and Support. It shows your initials once you add an optional name in Settings. The name stays on the device.
 - **App Switcher**: The menu lists the three Barefoot apps by their badges. From 900 px wide they have their own nine-dot button. The others open in a new tab, and no record goes from one app to another.
+- **Sunlight Theme**: Settings > General > Appearance offers Dark (the default), Sunlight (high-contrast light), and Match device.
 
 ### Changed
 
 - **Settings Button**: Settings moved from the header into the profile menu.
+- **Shared Barefoot Design**: Colors, fonts, buttons, fields, warnings, dialogs, and the navigation bar now come from the `barefoot-design` package that the Barefoot apps share. Navigation sits at the bottom on phones. Calculations, results, and safety text are unchanged. Clearing or removing blend history and removing a banked gas now ask first.
+- **Warning Colors**: Red now means only that a blend can't be made, and violet replaces yellow for cautions and bleed steps. Each message also has its own icon and border, so it reads without color. The remove-gas and crash-screen buttons are no longer red, and "No gas additions required" is now a plain note instead of an error. Calculations and safety text are unchanged.
 
 ### Fixed
 

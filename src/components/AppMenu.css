@@ -5,6 +5,7 @@
   height: 48px;
   flex: none;
   place-items: center;
+  margin-right: -4px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -97,8 +98,7 @@
 /* Under the header's buttons, which end where the app's 960 px column does, not at the window's edge. */
 @media (min-width: 600px) {
   dialog.bf-menu {
-    --bf-menu-top: 100px;
-    margin-right: max(16px, env(safe-area-inset-right), calc((100vw - 960px) / 2 + 16px));
+    margin-right: max(16px, env(safe-area-inset-right), calc((100vw - 960px) / 2));
   }
 }
 

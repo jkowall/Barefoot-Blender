@@ -1,4 +1,5 @@
-import { useMemo, useState, type JSX, type KeyboardEvent } from "react";
+import { useMemo, useState, type JSX } from "react";
+import { Button, NumberRow, PlusIcon, SelectField } from "barefoot-design";
 import type { GasModel, SettingsSnapshot, TemperatureUnit } from "../state/settings";
 import { useSessionStore, type MultiGasInput, type GasSourceInput } from "../state/session";
 import {
@@ -40,9 +41,9 @@ import { AccordionItem } from "./Accordion";
 import ErrorBoundary from "./ErrorBoundary";
 import { NumberInput } from "./NumberInput";
 import { GasSourceRow } from "./GasSourceRow";
-import { SelectInput } from "./SelectInput";
 import TankContextFields from "./TankContextFields";
 import TrainingMathPanel from "./TrainingMathPanel";
+import { Notice } from "./Notice";
 import {
   findMatchingIdealAlternative,
   moveGasSource,
@@ -104,13 +105,6 @@ export const hasStageTemperatureOverrides = (gasSources: GasSourceInput[]): bool
 /** Clear every source's stage temperature so all stages inherit Start Temp again. */
 export const clearStageTemperatures = (gasSources: GasSourceInput[]): GasSourceInput[] =>
   gasSources.map((source) => (source.stageTemperatureF === undefined ? source : { ...source, stageTemperatureF: undefined }));
-
-const selectTempOnEnter = (event: KeyboardEvent<HTMLInputElement>): void => {
-  if (event.key === "Enter") {
-    event.preventDefault();
-    event.currentTarget.select();
-  }
-};
 
 /**
  * Stage temperatures are saved on their source rows but edited on corrected stop rows. When GERG-2008
@@ -185,18 +179,19 @@ export const StageTemperatureRecovery = ({
           return (
             <NumberInput
               key={rowKeys[rowIndex] ?? source.id}
-              label={`Gas ${rowIndex + 1} Stage Temp (${temperatureLabel})`}
-              step={1}
+              label={`Gas ${rowIndex + 1} Stage Temp`}
+              unit={temperatureLabel}
+              signed
               value={source.stageTemperatureF === undefined ? undefined : toDisplayTemperatureInput(source.stageTemperatureF, temperatureUnit)}
               onChange={(val) => onChange(rowIndex, val === undefined ? undefined : fromDisplayTemperature(val, temperatureUnit))}
-              onKeyDown={selectTempOnEnter}
+              selectOnEnter
             />
           );
         })}
       </div>
-      <button className="settings-button" type="button" onClick={onReset}>
+      <Button onClick={onReset}>
         Reset stage temps
-      </button>
+      </Button>
     </div>
   );
 };
@@ -908,43 +903,39 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
   ) : null;
 
   return (
-    <ErrorBoundary fallback={<div className="error">MultiGasTab crashed. Please check the console for details.</div>}>
+    <ErrorBoundary fallback={<Notice tone="caution">MultiGasTab crashed. Please check the console for details.</Notice>}>
       <AccordionItem title="Start Tank" defaultOpen={true}>
-        <div className="grid two">
+        <NumberRow label="Start tank">
           <NumberInput
-            label="Start O2 %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Oxygen"
+            unit="%"
             value={multiGas.startO2}
             onChange={(val) => updateField({ startO2: val })}
           />
           <NumberInput
-            label="Start He %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Helium"
+            unit="%"
             value={multiGas.startHe}
             onChange={(val) => updateField({ startHe: val })}
           />
           <NumberInput
-            label={`Start Pressure (${settings.pressureUnit.toUpperCase()})`}
-            min={0}
-            step={settings.pressureUnit === "psi" ? 10 : 1}
+            label="Pressure"
+            unit={settings.pressureUnit.toUpperCase()}
             value={multiGas.startPressure}
             onChange={(val) => updateField({ startPressure: val })}
           />
-          {useRealGas && (
-            <NumberInput
-              label={`Start Temp (${temperatureLabel})`}
-              step={1}
-              value={clearableTemperatures.display("startTemperatureF", toDisplayTemperatureInput(startTemperatureF, settings.temperatureUnit))}
-              onBlur={() => clearableTemperatures.endEdit("startTemperatureF", (saved) => saveTemperatureField("startTemperatureF", saved))}
-              onChange={(val) => updateTemperatureField("startTemperatureF", val)}
-              onKeyDown={selectTempOnEnter}
-            />
-          )}
-        </div>
+        </NumberRow>
+        {useRealGas && (
+          <NumberInput
+            label="Start Temp"
+            unit={temperatureLabel}
+            signed
+            value={clearableTemperatures.display("startTemperatureF", toDisplayTemperatureInput(startTemperatureF, settings.temperatureUnit))}
+            onBlur={() => clearableTemperatures.endEdit("startTemperatureF", (saved) => saveTemperatureField("startTemperatureF", saved))}
+            onChange={(val) => updateTemperatureField("startTemperatureF", val)}
+            selectOnEnter
+          />
+        )}
       </AccordionItem>
 
       <AccordionItem title="Tank Context" defaultOpen={false}>
@@ -958,15 +949,16 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
       </AccordionItem>
 
       <AccordionItem title="Source Gases" defaultOpen={true}>
-        <SelectInput
+        <SelectField
           label="Fill Order"
           value={fillOrderMode}
-          onChange={(event) => updateField({ fillOrderMode: event.target.value === "manual" ? "manual" : "auto" })}
-        >
-          <option value="auto">Auto (recommended)</option>
-          <option value="manual">My order (top to bottom)</option>
-        </SelectInput>
-        <div className="table-note">{fillOrderNote}</div>
+          options={[
+            { value: "auto", label: "Auto (recommended)" },
+            { value: "manual", label: "My order (top to bottom)" }
+          ]}
+          onChange={(value) => updateField({ fillOrderMode: value === "manual" ? "manual" : "auto" })}
+          hint={fillOrderNote}
+        />
         <hr className="gas-source-divider" />
         {gasSources.map((source, index) => (
           <GasSourceRow
@@ -988,54 +980,48 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
         ))}
         <div className="table-note">Set bank pressure limits per source to constrain optimization to currently available gas.</div>
         {gasSources.length < MAX_GAS_SOURCES && (
-          <button type="button" className="add-gas-btn" onClick={addGasSource}>
-            + Add Gas Source
-          </button>
+          <Button icon={<PlusIcon />} block onClick={addGasSource}>
+            Add Gas Source
+          </Button>
         )}
       </AccordionItem>
 
       <AccordionItem title="Target Blend" defaultOpen={true}>
-        <div className="grid two">
+        <NumberRow label="Target blend">
           <NumberInput
-            label="Target O2 %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Oxygen"
+            unit="%"
             value={multiGas.targetO2}
             onChange={(val) => updateField({ targetO2: val })}
           />
-          <div>
-            <NumberInput
-              label="Target He %"
-              min={0}
-              max={100}
-              step={0.1}
-              value={hasHeliumAvailable ? multiGas.targetHe : 0}
-              disabled={!hasHeliumAvailable}
-              onChange={(val) => updateField({ targetHe: val })}
-            />
-            {!hasHeliumAvailable && targetHeRequested && (
-              <div className="table-note">No helium source available. Add a trimix gas or helium to the start tank.</div>
-            )}
-          </div>
           <NumberInput
-            label={`Target Pressure (${settings.pressureUnit.toUpperCase()})`}
-            min={0}
-            step={settings.pressureUnit === "psi" ? 10 : 1}
+            label="Helium"
+            unit="%"
+            value={hasHeliumAvailable ? multiGas.targetHe : 0}
+            disabled={!hasHeliumAvailable}
+            onChange={(val) => updateField({ targetHe: val })}
+          />
+          <NumberInput
+            label="Pressure"
+            unit={settings.pressureUnit.toUpperCase()}
             value={multiGas.targetPressure}
             onChange={(val) => updateField({ targetPressure: val })}
           />
-          {useRealGas && (
-            <NumberInput
-              label={`Settled Temp (${temperatureLabel})`}
-              step={1}
-              value={clearableTemperatures.display("settledTemperatureF", toDisplayTemperatureInput(settledTemperatureF, settings.temperatureUnit))}
-              onBlur={() => clearableTemperatures.endEdit("settledTemperatureF", (saved) => saveTemperatureField("settledTemperatureF", saved))}
-              onChange={(val) => updateTemperatureField("settledTemperatureF", val)}
-              onKeyDown={selectTempOnEnter}
-            />
-          )}
-        </div>
+        </NumberRow>
+        {!hasHeliumAvailable && targetHeRequested && (
+          <div className="table-note">No helium source available. Add a trimix gas or helium to the start tank.</div>
+        )}
+        {useRealGas && (
+          <NumberInput
+            label="Settled Temp"
+            unit={temperatureLabel}
+            signed
+            value={clearableTemperatures.display("settledTemperatureF", toDisplayTemperatureInput(settledTemperatureF, settings.temperatureUnit))}
+            onBlur={() => clearableTemperatures.endEdit("settledTemperatureF", (saved) => saveTemperatureField("settledTemperatureF", saved))}
+            onChange={(val) => updateTemperatureField("settledTemperatureF", val)}
+            selectOnEnter
+          />
+        )}
         {useRealGas && (
           <div className="table-note">Target pressure is the settled pressure once the cylinder reaches Settled Temp.</div>
         )}
@@ -1047,13 +1033,13 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
         <AccordionItem title="Blend Options" defaultOpen={true}>
           {showRealGasPlan ? (
             !realGasResult.success && realGasResult.errors.map((error) => (
-              <div key={error} className="error">{error}</div>
+              <Notice key={error} tone="error">{error}</Notice>
             ))
           ) : (
             planModel === "idealFallback" && realGasResult && !realGasResult.success && (
               <div className="warnings">
                 {realGasResult.errors.map((error) => (
-                  <div key={error} className="warning">{error}</div>
+                  <Notice key={error} tone="caution">{error}</Notice>
                 ))}
                 <div className="table-note">Showing the ideal partial-pressure plan instead.</div>
               </div>
@@ -1118,12 +1104,13 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
                                 </span>
                                 <NumberInput
                                   className="stage-temperature-field"
-                                  label={`Stage Temp (${temperatureLabel})`}
-                                  step={1}
+                                  label="Stage Temp"
+                                  unit={temperatureLabel}
+                                  signed
                                   value={stageTemperatureDisplay(step.sourceId, step.temperatureF)}
                                   onChange={(val) => updateStageTemperature(step.sourceId, val)}
                                   onBlur={() => endStageTemperatureEdit(step.sourceId)}
-                                  onKeyDown={selectTempOnEnter}
+                                  selectOnEnter
                                 />
                               </div>
                               <div className="real-gas-step-detail">
@@ -1137,9 +1124,9 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
                         Stage temps default to Start Temp. Enter a measured cylinder temperature on a stop row to update that stop and any following unedited stops.
                       </div>
                       {hasStageTemperatureOverrides(gasSources) && (
-                        <button className="settings-button" type="button" onClick={resetStageTemperatures}>
+                        <Button onClick={resetStageTemperatures}>
                           Reset stage temps
-                        </button>
+                        </Button>
                       )}
                       <div className="table-note">
                         Initial reference: {formatPressure(selectedRealGasAlternative.startHotPressurePsi, settings.pressureUnit, 1)}
@@ -1151,7 +1138,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
                       {selectedRealGasAlternative.warnings.length > 0 && (
                         <div className="warnings">
                           {selectedRealGasAlternative.warnings.map((warning) => (
-                            <div key={warning} className="warning">{warning}</div>
+                            <Notice key={warning} tone="caution">{warning}</Notice>
                           ))}
                         </div>
                       )}
@@ -1180,15 +1167,15 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
               {realGasResult.warnings.length > 0 && (
                 <div className="warnings">
                   {realGasResult.warnings.map((warning) => (
-                    <div key={warning} className="warning">{warning}</div>
+                    <Notice key={warning} tone="caution">{warning}</Notice>
                   ))}
                 </div>
               )}
             </>
           ) : blendResult && (
             <>
-              {!blendResult.success && (
-                <div className="error">{blendResult.error}</div>
+              {!blendResult.success && blendResult.error && (
+                <Notice tone="error">{blendResult.error}</Notice>
               )}
 
               {blendResult.success && blendResult.alternatives.length > 0 && (
@@ -1275,7 +1262,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
               {blendResult.warnings.length > 0 && (
                 <div className="warnings">
                   {blendResult.warnings.map((warning) => (
-                    <div key={warning} className="warning">{warning}</div>
+                    <Notice key={warning} tone="caution">{warning}</Notice>
                   ))}
                 </div>
               )}

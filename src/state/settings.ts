@@ -7,6 +7,8 @@ export type DepthUnit = "ft" | "m";
 export type TemperatureUnit = "f" | "c";
 export type GasModel = "ideal" | "gerg2008";
 
+export type Appearance = "dark" | "sunlight" | "device";
+
 export type GasDefinition = {
   id: string;
   name: string;
@@ -15,6 +17,7 @@ export type GasDefinition = {
 };
 
 type SettingsState = {
+  appearance: Appearance;
   pressureUnit: PressureUnit;
   depthUnit: DepthUnit;
   temperatureUnit: TemperatureUnit;
@@ -29,6 +32,7 @@ type SettingsState = {
   pricePerCuFtTopOff?: number;
   defaultTankSizeCuFt?: number;
   tankRatedPressure?: number;
+  setAppearance: (appearance: Appearance) => void;
   setPressureUnit: (unit: PressureUnit) => void;
   setDepthUnit: (unit: DepthUnit) => void;
   setTemperatureUnit: (unit: TemperatureUnit) => void;
@@ -92,6 +96,7 @@ export const migrateSettingsState = (persisted: PersistedSettingsState): Persist
 };
 
 const settingsCreator = (set: SettingsSetter, get: () => SettingsState): SettingsState => ({
+  appearance: "dark",
   pressureUnit: "psi",
   depthUnit: "ft",
   temperatureUnit: "f",
@@ -106,6 +111,7 @@ const settingsCreator = (set: SettingsSetter, get: () => SettingsState): Setting
   pricePerCuFtTopOff: 0.1,
   defaultTankSizeCuFt: 80,
   tankRatedPressure: 3000,
+  setAppearance: (appearance: Appearance) => set({ appearance }),
   setPressureUnit: (unit: PressureUnit) => set({ pressureUnit: unit }),
   setDepthUnit: (unit: DepthUnit) => set({ depthUnit: unit }),
   setTemperatureUnit: (unit: TemperatureUnit) => set({ temperatureUnit: unit }),

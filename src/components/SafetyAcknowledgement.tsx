@@ -1,4 +1,5 @@
 import type { JSX } from "react";
+import { Button } from "barefoot-design";
 
 type SafetyAcknowledgementProps = {
   onAcknowledge: () => void;
@@ -17,9 +18,9 @@ const SafetyAcknowledgement = ({ onAcknowledge }: SafetyAcknowledgementProps): J
         Always analyze the final cylinder with a calibrated oxygen and helium analyzer before diving.
         Incorrect gas blending can cause serious injury or death.
       </p>
-      <button className="calculate-button" type="button" onClick={onAcknowledge}>
+      <Button variant="primary" size="large" block onClick={onAcknowledge}>
         I understand
-      </button>
+      </Button>
     </div>
   </div>
 );

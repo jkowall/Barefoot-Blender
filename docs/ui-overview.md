@@ -5,9 +5,9 @@ This quick-reference outlines the visual flow and interaction model for Barefoot
 ## Layout
 
 - **First-Run Safety Acknowledgement** – Blocks first use until the user acknowledges the app is for trained divers/fill operators and final gas must be analyzed.
-- **Header** – Displays the application title and a round menu button with the user's initials, or a person icon without a name. From 900 px wide a nine-dot button beside it opens the app switcher.
+- **Header** – The badge, the name of the open tab, and a round menu button with the user's initials, or a person icon without a name. From 900 px wide a nine-dot button beside it opens the app switcher.
 - **Profile Menu** – Settings, Support, and below 900 px the three Barefoot apps. A panel under the button, or a sheet from the bottom on a phone. Built with `Menu` and `AppSwitcher` from `barefoot-design`; the other apps are plain links in a new tab and receive no data.
-- **Tab Bar** – Four main tabs: `Standard Blend`, `Top-Off What-If`, `Multi-Gas Blend`, `Utilities`. The active tab is highlighted.
+- **Navigation Bar** – Four places: `Blend`, `Top-off`, `Multi-gas`, `Utilities`. Fixed to the bottom on phones, under the header on wide screens.
 - **Content Area** – Stacked cards for inputs and results. Each tab renders its own component under `src/components/`.
 - **Settings Panel** – Modal-like overlay opened from the profile menu. Contains global configuration grouped by sections.
 - **Footer** – Shows version, a persistent `Training Mode` toggle, release notes, GitHub, privacy, terms, and support links.
@@ -65,26 +65,31 @@ When `Training Mode` is on, the utility cards show the formulas and current subs
 ## Settings Panel
 
 Sections:
-
-**You** – An optional name for the menu button's initials. It has its own storage key (`barefoot-blender-profile`), stays on the device, and is not in bug reports.
-
-1. **Units** – Pressure (PSI/bar), depth (ft/m), and temperature (F/C).
-2. **Calculation Model** – Defaults new installs to GERG-2008 real-gas corrections for Standard Blend, Top-Off, and Multi-Gas. Ideal partial-pressure math remains selectable for training and comparison, and saved user choices are preserved.
-3. **Defaults** – Max and contingency PPO₂.
-4. **Equivalent Narcotic Gas** – Toggle for oxygen narcotic behavior in END and Best Mix.
-5. **Custom Banked Gases** – Editable list with name, O₂ %, He %, and delete/add controls.
-6. **Pricing** – Gas prices and tank defaults used to initialize per-fill tank context.
-7. **About** – Safety warning and native subscription summary.
+1. **Appearance** – Dark (default), Sunlight (high-contrast light), or Match device.
+2. **You** – An optional name for the menu button's initials. It has its own storage key (`barefoot-blender-profile`), stays on the device, and is not in bug reports.
+3. **Units** – Pressure (PSI/bar), depth (ft/m), and temperature (F/C).
+4. **Calculation Model** – Defaults new installs to GERG-2008 real-gas corrections for Standard Blend, Top-Off, and Multi-Gas. Ideal partial-pressure math remains selectable for training and comparison, and saved user choices are preserved.
+5. **Defaults** – Max and contingency PPO₂.
+6. **Equivalent Narcotic Gas** – Toggle for oxygen narcotic behavior in END and Best Mix.
+7. **Custom Banked Gases** – Editable list with name, O₂ %, He %, and delete/add controls. Removing a gas asks first.
+8. **Pricing** – Gas prices and tank defaults used to initialize per-fill tank context.
+9. **About** – Safety warning and native subscription summary.
 
 Actions are persisted immediately through the Zustand store; closing the panel hides the overlay without resetting values.
 
 ## Interaction Patterns
 
-- Inputs predominantly use native number fields with step sizes tuned for PSI vs. bar and feet vs. meters.
-- Error, warning, and success messages display inline within their respective cards.
+- Number entry goes through `src/components/NumberInput.tsx`, which wraps the shared `NumberField`. It keeps the typed text while editing, so decimals and a leading minus can be typed. Temperature fields pass `signed`, which asks for a keyboard with a minus key.
+- Clearing or removing blend history and removing a banked gas ask for confirmation first.
+- Messages display inline within their respective cards, through `src/components/Notice.tsx`. Each tone has its own icon, border, and spoken word, so none depends on color alone:
+  - Red with an octagon means only that a blend can't be made.
+  - Violet with a triangle is a caution: the result is usable, but look first. Bleed steps are violet too.
+  - Calculated results are always neutral text, never green, and no button is red.
 - Charts and lists render only when state is meaningful, keeping the UI compact for mobile.
 - Training Mode is off by default, persists through settings storage, and adds explanatory panels only under existing results.
 
 Designer/developer notes:
-- Global styles live in `src/index.css`. Cards use consistent spacing and a dark theme suitable for a fill station environment.
+- Colors, fonts, type sizes and controls come from the `barefoot-design` package, shared by the Barefoot apps. `src/index.css` holds only Blender's layout and uses the `--bf-*` tokens, never raw colors.
+- `data-app="blender"` on `<html>` picks Blender's accent; `data-theme` is `dark` or `light-hc` (Sunlight), set by `src/utils/appearance.ts`.
+- The fonts are precached by the service worker so they load offline.
 - Buttons and inputs are intentionally large to improve touch accuracy.
