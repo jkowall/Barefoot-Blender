@@ -4,6 +4,7 @@
  * GET    /api/auth/:provider/start          redirect to the provider (?link=1&session=ID links to that account)
  * GET    /api/auth/google/callback          Google returns here with a code
  * POST   /api/auth/apple/callback           Apple posts its ID token here
+ * POST   /api/auth/native                   the iOS or Android app redeems its code (native.ts)
  * GET    /api/auth/session                  who is signed in, and with which providers
  * POST   /api/auth/signout                  end this session
  * GET    /api/account/sessions              this account's sessions
@@ -33,9 +34,10 @@
  */
 import type { Env, RateLimit } from "./env";
 import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
-import { error, hostCookie, isSameOrigin, json, readCookie, readLimitedText, redirect } from "./http";
+import { error, hostCookie, isSameOrigin, json, readBearer, readCookie, readJson, readLimitedText, redirect } from "./http";
+import { NATIVE_STATE, issueNativeCode, nativeChallenge, redeemNativeCode, rememberNativeStart, returnPage } from "./native";
 import { appleIdentity, authorizeUrl, clientId, googleIdentity, isProviderName, type ProviderName } from "./providers";
-import { createSession, currentSession, type Session } from "./sessions";
+import { createSession, currentSession, sessionCookie, type Session } from "./sessions";
 
 export interface Deps {
   readonly now: () => number;
@@ -49,8 +51,10 @@ export const SESSION_HEADER = "x-blender-session";
 const TRANSACTION_TTL_MS = 600_000;
 /** Apple's form post: an ID token, a code, the state, and on first sign-in a small user object. */
 const MAX_APPLE_FORM_BYTES = 16_384;
+const MAX_NATIVE_BODY_BYTES = 1_024;
 
 interface TransactionRow {
+  id_hash: string;
   provider: ProviderName;
   state: string;
   nonce: string;
@@ -82,11 +86,17 @@ function backToApp(env: Env, outcome: string, cookies: string[]): Response {
   return redirect(`${env.APP_ORIGIN}/?account=${encodeURIComponent(outcome)}`, cookies);
 }
 
+/** Where a callback without a finished sign-in ends: on the app's own page when an app started it. */
+function endCallback(env: Env, state: string, outcome: string): Response {
+  return state.startsWith(NATIVE_STATE) ? returnPage({ outcome }) : backToApp(env, outcome, []);
+}
+
 /**
  * A start that cannot go to the provider. Back to the app like a callback, but the transaction
  * cookie is left alone: it may belong to a sign-in another tab has under way.
  */
-function startRefused(env: Env, outcome: "unavailable" | "rate-limited" | "signed-out" | "session-changed"): Response {
+function startRefused(env: Env, native: boolean, outcome: "unavailable" | "rate-limited" | "signed-out" | "session-changed"): Response {
+  if (native) return returnPage({ outcome });
   return redirect(`${env.APP_ORIGIN}/?account=${outcome}`);
 }
 
@@ -107,12 +117,12 @@ function logFailure(cause: unknown): void {
  * Answers a navigation, whatever happens. Everything that can throw here comes before the account is
  * touched (`finishSafely` holds the rest), so nothing was changed.
  */
-async function navigation(env: Env, answer: () => Promise<Response>): Promise<Response> {
+async function navigation(env: Env, native: boolean, answer: () => Promise<Response>): Promise<Response> {
   try {
     return await answer();
   } catch (cause) {
     logFailure(cause);
-    return backToApp(env, "failed", []);
+    return native ? returnPage({ outcome: "failed" }) : backToApp(env, "failed", []);
   }
 }
 
@@ -122,30 +132,36 @@ function names(shown: string | null, session: Session): boolean {
 }
 
 async function start(request: Request, env: Env, provider: ProviderName, deps: Deps): Promise<Response> {
+  const url = new URL(request.url);
+  const challenge = nativeChallenge(url);
+  const native = challenge !== null;
   const client = clientId(env, provider);
-  if (client === null) return startRefused(env, "unavailable");
-  if (!(await withinLimit(env.AUTH_LIMITER, `start:${clientKey(request)}`))) return startRefused(env, "rate-limited");
+  if (client === null) return startRefused(env, native, "unavailable");
+  if (!(await withinLimit(env.AUTH_LIMITER, `start:${clientKey(request)}`))) return startRefused(env, native, "rate-limited");
 
   const now = deps.now();
   let linkSessionId: string | null = null;
-  const query = new URL(request.url).searchParams;
-  if (query.get("link") === "1") {
+  const query = url.searchParams;
+  // An app names the account to link when it redeems its code, not here.
+  if (!native && query.get("link") === "1") {
     const session = await currentSession(env, request, now);
-    if (session === null) return startRefused(env, "signed-out");
+    if (session === null) return startRefused(env, native, "signed-out");
     // Before any transaction exists: a link chosen for one account never starts for another.
-    if (!names(query.get("session"), session)) return startRefused(env, "session-changed");
+    if (!names(query.get("session"), session)) return startRefused(env, native, "session-changed");
     linkSessionId = session.id;
   }
 
   const binding = randomToken(32);
-  const state = randomToken(32);
+  const state = `${native ? NATIVE_STATE : ""}${randomToken(32)}`;
   const nonce = randomToken(32);
   const codeVerifier = provider === "google" ? randomToken(48) : null;
+  const idHash = await sha256Base64Url(binding);
+  if (challenge !== null) await rememberNativeStart(env, idHash, challenge, now);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM oauth_transactions WHERE created_at < ?").bind(now - TRANSACTION_TTL_MS),
     env.DB.prepare(
       "INSERT INTO oauth_transactions (id_hash, provider, state, nonce, code_verifier, link_session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).bind(await sha256Base64Url(binding), provider, state, nonce, codeVerifier, linkSessionId, now),
+    ).bind(idHash, provider, state, nonce, codeVerifier, linkSessionId, now),
   ]);
 
   const location = authorizeUrl(env, provider, client, {
@@ -186,7 +202,7 @@ async function takeTransaction(
   // DELETE ... RETURNING reads and consumes the row in one statement, so of two callbacks racing
   // with the same cookie, only one gets the transaction.
   const row = await env.DB.prepare(
-    "DELETE FROM oauth_transactions WHERE id_hash = ? RETURNING provider, state, nonce, code_verifier, link_session_id, created_at",
+    "DELETE FROM oauth_transactions WHERE id_hash = ? RETURNING id_hash, provider, state, nonce, code_verifier, link_session_id, created_at",
   )
     .bind(idHash)
     .first<TransactionRow>();
@@ -202,28 +218,34 @@ async function identityOwner(env: Env, provider: ProviderName, subject: string):
   return row?.user_id ?? null;
 }
 
+/** What a sign-in or link came to, with the new session's token when there is one. */
+interface Finished {
+  readonly outcome: string;
+  readonly token?: string;
+}
+
 /**
  * Signs in (creating the account on first use) or links, once the provider's identity is verified.
  * Inserts never fail on a race: they ignore a conflict, and the outcome is read back from what was
  * stored.
  */
-async function finish(env: Env, provider: ProviderName, subject: string, linkSessionId: string | null, now: number): Promise<Response> {
+async function finish(env: Env, provider: ProviderName, subject: string, linkSessionId: string | null, now: number): Promise<Finished> {
   if (linkSessionId !== null) {
     // The session that started the link must still be signed in. Apple's cross-site POST carries no
     // session cookie, so the session is checked by the ID the transaction recorded.
     const session = await env.DB.prepare("SELECT user_id FROM sessions WHERE id = ? AND expires_at > ?")
       .bind(linkSessionId, now)
       .first<{ user_id: string }>();
-    if (session === null) return backToApp(env, "signed-out", []);
+    if (session === null) return { outcome: "signed-out" };
     const userId = session.user_id;
     await env.DB.prepare("INSERT OR IGNORE INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)")
       .bind(provider, subject, userId, now)
       .run();
     const owner = await identityOwner(env, provider, subject);
-    if (owner === userId) return backToApp(env, "linked", []);
+    if (owner === userId) return { outcome: "linked" };
     // Not stored: either another account owns this identity, or this account already has
     // another identity from the same provider (one per provider).
-    return backToApp(env, owner !== null ? "identity-in-use" : "provider-already-linked", []);
+    return { outcome: owner !== null ? "identity-in-use" : "provider-already-linked" };
   }
 
   let userId = await identityOwner(env, provider, subject);
@@ -236,37 +258,72 @@ async function finish(env: Env, provider: ProviderName, subject: string, linkSes
     userId = await identityOwner(env, provider, subject);
     // A concurrent first sign-in with the same identity won: use its account, drop the empty one.
     if (userId !== newUserId) await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(newUserId).run();
-    if (userId === null) return backToApp(env, "failed", []);
+    if (userId === null) return { outcome: "failed" };
   }
-  const { cookie } = await createSession(env, userId, now);
-  return backToApp(env, "signed-in", [cookie]);
+  const { token } = await createSession(env, userId, now);
+  return { outcome: "signed-in", token };
 }
 
 /**
  * `finish`, for when the database fails part way: a write may have been stored although its answer
  * was lost, so the app must not be told that nothing changed.
  */
-async function finishSafely(env: Env, provider: ProviderName, subject: string, linkSessionId: string | null, now: number): Promise<Response> {
+async function finishSafely(env: Env, provider: ProviderName, subject: string, linkSessionId: string | null, now: number): Promise<Finished> {
   try {
     return await finish(env, provider, subject, linkSessionId, now);
   } catch (cause) {
     logFailure(cause);
-    return backToApp(env, "uncertain", []);
+    return { outcome: "uncertain" };
   }
 }
 
-async function googleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
-  if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return backToApp(env, "rate-limited", []);
+/** Ends a callback whose identity is verified: an app gets a code for it, and the website its session. */
+async function settle(env: Env, provider: ProviderName, subject: string, transaction: TransactionRow, now: number): Promise<Response> {
+  if (transaction.state.startsWith(NATIVE_STATE)) {
+    try {
+      const code = await issueNativeCode(env, transaction.id_hash, provider, subject);
+      return returnPage(code === null ? { outcome: "expired" } : { code });
+    } catch (cause) {
+      logFailure(cause);
+      return returnPage({ outcome: "failed" });
+    }
+  }
+  const { outcome, token } = await finishSafely(env, provider, subject, transaction.link_session_id, now);
+  return backToApp(env, outcome, token === undefined ? [] : [sessionCookie(token)]);
+}
+
+/**
+ * An app redeems its code: `{ code, secret, link }`, where `link` is null for a sign-in or the ID of the
+ * session the app showed when the person chose to link. Needs no cookie and reads none.
+ */
+async function redeemNative(request: Request, env: Env, deps: Deps): Promise<Response> {
+  if (!(await withinLimit(env.AUTH_LIMITER, `native:${clientKey(request)}`))) return json({ outcome: "rate-limited" });
   const now = deps.now();
+  const body = (await readJson(request, MAX_NATIVE_BODY_BYTES)) as { code?: unknown; secret?: unknown; link?: unknown } | null;
+  if (body === null || typeof body !== "object" || (body.link !== null && typeof body.link !== "string")) return error(400, "invalid");
+  const identity = await redeemNativeCode(env, body.code, body.secret, now);
+  if (identity === null) return json({ outcome: "expired" });
+  if (body.link !== null) {
+    const session = readBearer(request) === null ? null : await currentSession(env, request, now);
+    if (session === null) return json({ outcome: "signed-out" });
+    if (!names(body.link, session)) return json({ outcome: "session-changed" });
+  }
+  return json(await finishSafely(env, identity.provider, identity.subject, body.link, now));
+}
+
+async function googleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
   const query = new URL(request.url).searchParams;
-  const transaction = await takeTransaction(env, request, "google", query.get("state") ?? "", now);
-  if (typeof transaction === "string") return backToApp(env, transaction, []);
-  if (transaction.code_verifier === null) return backToApp(env, "failed", []);
+  const state = query.get("state") ?? "";
+  if (!(await withinLimit(env.AUTH_LIMITER, `callback:${clientKey(request)}`))) return endCallback(env, state, "rate-limited");
+  const now = deps.now();
+  const transaction = await takeTransaction(env, request, "google", state, now);
+  if (typeof transaction === "string") return endCallback(env, state, transaction);
+  if (transaction.code_verifier === null) return endCallback(env, state, "failed");
   const code = query.get("code");
-  if (code === null) return backToApp(env, query.get("error") === "access_denied" ? "cancelled" : "failed", []);
+  if (code === null) return endCallback(env, state, query.get("error") === "access_denied" ? "cancelled" : "failed");
   const result = await googleIdentity(env, code, transaction.code_verifier, transaction.nonce, deps.fetch, now);
-  if (!result.ok) return backToApp(env, "failed", []);
-  return finishSafely(env, "google", result.subject, transaction.link_session_id, now);
+  if (!result.ok) return endCallback(env, state, "failed");
+  return settle(env, "google", result.subject, transaction, now);
 }
 
 async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
@@ -279,12 +336,13 @@ async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Re
   if (text === null) return backToApp(env, "failed", []);
   const form = new URLSearchParams(text);
   const field = (name: string): string => form.get(name) ?? "";
-  const transaction = await takeTransaction(env, request, "apple", field("state"), now);
-  if (typeof transaction === "string") return backToApp(env, transaction, []);
-  if (field("error") !== "") return backToApp(env, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed", []);
+  const state = field("state");
+  const transaction = await takeTransaction(env, request, "apple", state, now);
+  if (typeof transaction === "string") return endCallback(env, state, transaction);
+  if (field("error") !== "") return endCallback(env, state, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed");
   const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
-  if (!result.ok) return backToApp(env, "failed", []);
-  return finishSafely(env, "apple", result.subject, transaction.link_session_id, now);
+  if (!result.ok) return endCallback(env, state, "failed");
+  return settle(env, "apple", result.subject, transaction, now);
 }
 
 /** True when the write names the session its cookie carries. */
@@ -306,6 +364,9 @@ async function deleteAccount(env: Env, session: Session): Promise<Response> {
   // rest is deleted explicitly, so nothing it does own is left behind if foreign keys are ever off.
   await env.DB.batch([
     env.DB.prepare("DELETE FROM blender_versions WHERE user_id = ?").bind(id),
+    env.DB.prepare(
+      "DELETE FROM blender_native_sign_ins WHERE EXISTS (SELECT 1 FROM identities WHERE user_id = ? AND provider = blender_native_sign_ins.provider AND subject = blender_native_sign_ins.subject)",
+    ).bind(id),
     env.DB.prepare("DELETE FROM oauth_transactions WHERE link_session_id IN (SELECT id FROM sessions WHERE user_id = ?)").bind(id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM identities WHERE user_id = ?").bind(id),
@@ -326,13 +387,20 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
       : second === "callback" && first === "google" && method === "GET" ? () => googleCallback(request, env, deps)
       : second === "callback" && first === "apple" && method === "POST" ? () => appleCallback(request, env, deps)
       : null;
-    if (answer !== null) return authEnabled(env) ? navigation(env, answer) : navigationWhileOff();
+    if (answer !== null) {
+      const native = nativeChallenge(new URL(request.url)) !== null;
+      if (authEnabled(env)) return navigation(env, native, answer);
+      return native ? returnPage({ outcome: "unavailable" }) : navigationWhileOff();
+    }
     return authEnabled(env) ? error(404, "not-found") : error(503, "accounts-disabled");
   }
   if (!authEnabled(env)) return error(503, "accounts-disabled");
 
-  // Every write below is cookie-authenticated, so it must come from the app's own origin.
-  if (method !== "GET" && !isSameOrigin(request, env.APP_ORIGIN)) return error(403, "cross-origin");
+  if (area === "auth" && first === "native" && second === undefined && method === "POST") return redeemNative(request, env, deps);
+
+  // A write authenticated by the cookie must come from the app's own origin. One with a bearer token
+  // carries no credential that a browser would add by itself (http.ts, readBearer).
+  if (method !== "GET" && readBearer(request) === null && !isSameOrigin(request, env.APP_ORIGIN)) return error(403, "cross-origin");
   const now = deps.now();
   const session = await currentSession(env, request, now);
 

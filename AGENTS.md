@@ -82,7 +82,7 @@ npm run test:watch # Run Vitest in watch mode
 npm run verify:calc # Run calculation regression vectors
 npm run check     # Run lint, typecheck, tests, and build
 npm run check:deploy # Validate the Worker and its bindings without deploying (needs dist/)
-npm run build:native # Production build for the native apps, without accounts
+npm run build:native # Production build for the native apps, without accounts for now
 npm run build:mobile # Build web assets and sync Capacitor iOS/Android
 npm run build:mobile:debug # Build native debug bundle with subscription bypass
 npm run debug:ios # Build native debug bundle and open Xcode project
@@ -170,7 +170,7 @@ If blocked by missing requirements, state the blocker and propose the safest def
 
 ### Accounts and the Worker
 
-Read `docs/backend.md` first. Turning accounts on, applying a migration to the remote database, and setting a secret are the owner's steps. Never create, alter, read, or write another Barefoot app's tables. The calculators must keep working with no account and no network.
+Read `docs/backend.md` first. Turning accounts on, applying a migration to the remote database, and setting a secret are the owner's steps. The iOS and Android apps have their own switch in `vite.config.ts`. Never create, alter, read, or write another Barefoot app's tables. The calculators must keep working with no account and no network.
 
 ### Extending Calculations
 

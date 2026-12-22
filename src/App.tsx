@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type JSX } from "react";
 import { NavBar, Toggle, type NavItem } from "barefoot-design";
 import { useSettingsStore } from "./state/settings";
-import { captureAccountReturn, peekAccountOutcome } from "./auth/accountReturn";
+import { captureAccountReturn, holdAccountOutcome, peekAccountOutcome } from "./auth/accountReturn";
 import { listTopOffOptions } from "./utils/calculations";
 import { isNativeApp } from "./utils/platform";
 import {
@@ -68,6 +68,8 @@ const App = (): JSX.Element => {
   const [activeTab, setActiveTab] = useState<AppTab>("standard");
   const [settingsOpen, setSettingsOpen] = useState<"start" | "name" | null>(null);
   const [accountOpen, setAccountOpen] = useState(() => __ACCOUNTS__ && peekAccountOutcome() !== undefined);
+  // Counts returns from a sign-in in the iOS and Android apps: each one reopens the dialog afresh.
+  const [accountReturns, setAccountReturns] = useState(0);
   const [bugReportRequest, setBugReportRequest] = useState<BugReportRequest | null>(null);
   const [safetyAcknowledged, setSafetyAcknowledged] = useState(getInitialSafetyAcknowledgement);
   const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus>(getInitialSubscriptionStatus);
@@ -75,6 +77,18 @@ const App = (): JSX.Element => {
   const gasModelLabel = settings.gasModel === "gerg2008" ? "GERG-2008" : "Ideal partial pressure";
 
   const topOffOptions = useMemo(() => listTopOffOptions(settings.customGases), [settings.customGases]);
+
+  useEffect(() => {
+    if (!__ACCOUNTS__ || !isNativeApp()) return;
+    void import("./auth/native").then(({ listenForNativeReturn }) =>
+      listenForNativeReturn((outcome) => {
+        holdAccountOutcome(outcome);
+        setAccountReturns((count) => count + 1);
+        // Closing the browser changes nothing on screen beyond the dialog that opened it.
+        if (outcome !== undefined) setAccountOpen(true);
+      })
+    );
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -218,7 +232,7 @@ const App = (): JSX.Element => {
 
           {AccountDialog !== null && accountOpen && (
             <Suspense fallback={null}>
-              <AccountDialog onClose={() => setAccountOpen(false)} />
+              <AccountDialog key={accountReturns} onClose={() => setAccountOpen(false)} />
             </Suspense>
           )}
 

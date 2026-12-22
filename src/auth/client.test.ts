@@ -24,25 +24,27 @@ function json(body: unknown, status = 200): Response {
 
 describe("health", () => {
   it("is on or off only when the Worker says so", async () => {
-    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: true, sync: false }) }).client.health()).toEqual({ accounts: "on", sync: false });
-    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: true, sync: true }) }).client.health()).toEqual({ accounts: "on", sync: true });
-    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: false, sync: true }) }).client.health()).toEqual({ accounts: "off", sync: false });
-    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: false, sync: false }) }).client.health()).toEqual({ accounts: "off", sync: false });
-    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: "true" }) }).client.health()).toEqual({ accounts: "no-answer", sync: false });
-    expect(await stand({ "GET /api/health": () => json({ accounts: true }) }).client.health()).toEqual({ accounts: "no-answer", sync: false });
-    expect(await stand({ "GET /api/health": () => json({ error: "server-error" }, 500) }).client.health()).toEqual({ accounts: "no-answer", sync: false });
+    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: true, sync: false }) }).client.health()).toMatchObject({ accounts: "on", sync: false });
+    const named = stand({ "GET /api/health": () => json({ ok: true, accounts: true, names: { google: "G", apple: 1 } }) });
+    expect((await named.client.health()).names).toEqual({ google: "G", apple: "apple" });
+    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: true, sync: true }) }).client.health()).toMatchObject({ accounts: "on", sync: true });
+    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: false, sync: true }) }).client.health()).toMatchObject({ accounts: "off", sync: false });
+    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: false, sync: false }) }).client.health()).toMatchObject({ accounts: "off", sync: false });
+    expect(await stand({ "GET /api/health": () => json({ ok: true, accounts: "true" }) }).client.health()).toMatchObject({ accounts: "no-answer", sync: false });
+    expect(await stand({ "GET /api/health": () => json({ accounts: true }) }).client.health()).toMatchObject({ accounts: "no-answer", sync: false });
+    expect(await stand({ "GET /api/health": () => json({ error: "server-error" }, 500) }).client.health()).toMatchObject({ accounts: "no-answer", sync: false });
   });
 
   it("is no answer with no network, with a timeout, and when a static server answers with the app's page", async () => {
-    expect(await stand({}).client.health()).toEqual({ accounts: "no-answer", sync: false });
+    expect(await stand({}).client.health()).toMatchObject({ accounts: "no-answer", sync: false });
     // A request that never answers: the client's own timeout ends the wait.
     const slow = createAccountClient({
       fetch: (url, init) => new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))),
       timeoutMs: 10,
     });
-    expect(await slow.health()).toEqual({ accounts: "no-answer", sync: false });
+    expect(await slow.health()).toMatchObject({ accounts: "no-answer", sync: false });
     const html = new Response("<!doctype html><title>app</title>", { status: 200, headers: { "content-type": "text/html" } });
-    expect(await stand({ "GET /api/health": () => html }).client.health()).toEqual({ accounts: "no-answer", sync: false });
+    expect(await stand({ "GET /api/health": () => html }).client.health()).toMatchObject({ accounts: "no-answer", sync: false });
   });
 });
 
@@ -64,7 +66,7 @@ describe("an answer whose body stalls", () => {
       expect(await client.deleteAccount("s1")).toEqual({ ok: false, failure: "offline" });
       expect(await client.session()).toEqual({ ok: false, failure: "offline" });
       expect(await client.sessions()).toEqual({ ok: false, failure: "offline" });
-      expect(await client.health()).toEqual({ accounts: "no-answer", sync: false });
+      expect(await client.health()).toMatchObject({ accounts: "no-answer", sync: false });
     }
   });
 

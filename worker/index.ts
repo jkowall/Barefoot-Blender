@@ -7,6 +7,7 @@
 import type { Env } from "./env";
 import { authEnabled, routeAuth, type Deps } from "./auth";
 import { error, json } from "./http";
+import { PROVIDER_NAMES } from "./providers";
 
 export async function handle(request: Request, env: Env, deps: Deps): Promise<Response> {
   const url = new URL(request.url);
@@ -15,7 +16,7 @@ export async function handle(request: Request, env: Env, deps: Deps): Promise<Re
 
   try {
     if (path.length === 1 && path[0] === "health" && request.method === "GET") {
-      return json({ ok: true, accounts: authEnabled(env), sync: false });
+      return json({ ok: true, accounts: authEnabled(env), sync: false, names: PROVIDER_NAMES });
     }
     return (await routeAuth(request, env, path, deps)) ?? error(404, "not-found");
   } catch (cause) {

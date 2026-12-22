@@ -18,6 +18,9 @@ export type ProviderName = "google" | "apple";
 
 export const PROVIDERS: readonly ProviderName[] = ["google", "apple"];
 
+/** As the app shows them. The app has no copy, because the iOS build may not name other platforms' makers. */
+export const PROVIDER_NAMES: Readonly<Record<ProviderName, string>> = { google: "Google", apple: "Apple" };
+
 export function isProviderName(value: string): value is ProviderName {
   return (PROVIDERS as readonly string[]).includes(value);
 }

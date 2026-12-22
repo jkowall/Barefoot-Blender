@@ -6,7 +6,6 @@ import {
   FAILURE_MESSAGES,
   OUTCOME_MESSAGES,
   PROVIDERS,
-  PROVIDER_NAMES,
   clearAccountOutcome,
   createAccountClient,
   listIsFor,
@@ -16,9 +15,14 @@ import {
   type AccountSession,
   type Provider
 } from "../auth";
+import { nativeClientOptions, startNativeSignIn } from "../auth/native";
+import { isNativeApp } from "../utils/platform";
 import "./AccountDialog.css";
 
-const client = createAccountClient();
+const native = isNativeApp();
+const client = createAccountClient(native ? nativeClientOptions : {});
+
+type Names = Readonly<Record<Provider, string>>;
 
 type View =
   | { kind: "checking"; again: boolean }
@@ -26,9 +30,10 @@ type View =
   | { kind: "unreachable" }
   // The sign-in changed between the two reads, so what they say cannot be put together.
   | { kind: "changed" }
-  | { kind: "signed-out" }
+  | { kind: "signed-out"; names: Names }
   | {
       kind: "signed-in";
+      names: Names;
       // The session this view shows. Every write names it, so it cannot act on another account.
       sessionId: string;
       providers: readonly Provider[];
@@ -43,23 +48,24 @@ type Message = (typeof OUTCOME_MESSAGES)[keyof typeof OUTCOME_MESSAGES];
  * again. Coming back from a provider is hearing it too.
  */
 const readView = async (seenOnRef: { current: boolean }): Promise<View> => {
-  const { accounts } = await client.health();
+  const { accounts, names } = await client.health();
   if (accounts === "off") return { kind: "unavailable" };
   if (accounts === "no-answer") return { kind: seenOnRef.current ? "unreachable" : "unavailable" };
   seenOnRef.current = true;
   const session = await client.session();
   if (!session.ok) return { kind: session.failure === "unavailable" ? "unavailable" : "unreachable" };
-  if (!session.value.signedIn) return { kind: "signed-out" };
+  if (!session.value.signedIn) return { kind: "signed-out", names };
   const sessions = await client.sessions();
   // The session can end between the two requests: then this browser is signed out, not signed in with a
   // list that failed.
-  if (!sessions.ok && sessions.failure === "signed-out") return { kind: "signed-out" };
+  if (!sessions.ok && sessions.failure === "signed-out") return { kind: "signed-out", names };
   if (!sessions.ok && sessions.failure === "unavailable") return { kind: "unavailable" };
   // Another tab can replace the shared cookie between the two requests: the list is then another
   // session's, and is never shown beside this one's sign-in methods.
   if (sessions.ok && !listIsFor(sessions.value, session.value.sessionId)) return { kind: "changed" };
   return {
     kind: "signed-in",
+    names,
     sessionId: session.value.sessionId,
     providers: session.value.providers,
     sessions: sessions.ok ? sessions.value : "failed"
@@ -73,7 +79,7 @@ type AccountDialogProps = { onClose: () => void };
 
 /**
  * Sign-in and the account. It reads the account when it opens and after every action. Sign-in is a
- * full-page navigation to the server. Nothing here changes what this device stores.
+ * full-page navigation to the server, or in the iOS and Android apps a page in the phone's browser. Nothing here changes what this device stores.
  */
 const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
   const titleId = useId();
@@ -138,7 +144,15 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
   // With `linkTo`, the session this view shows, links the provider to its account and to no other.
   const signIn = (provider: Provider, linkTo?: string): void => {
     setBusy(true);
-    window.location.assign(startUrl(provider, linkTo));
+    if (!native) {
+      window.location.assign(startUrl(provider, linkTo));
+      return;
+    }
+    // The app reopens this dialog when the browser comes back or is closed (App.tsx).
+    startNativeSignIn(provider, linkTo).catch(() => {
+      setMessage((last) => ({ value: OUTCOME_MESSAGES.failed, key: (last?.key ?? 0) + 1 }));
+      setBusy(false);
+    });
   };
 
   const problem = view.kind === "unreachable" || view.kind === "changed" ? view.kind : null;
@@ -177,7 +191,7 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
                 <div className="account-buttons">
                   {PROVIDERS.map((provider) => (
                     <Button disabled={busy} key={provider} onClick={() => signIn(provider)}>
-                      {ACCOUNT.signIn(PROVIDER_NAMES[provider])}
+                      {ACCOUNT.signIn(view.names[provider])}
                     </Button>
                   ))}
                 </div>
@@ -194,7 +208,7 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
                   <ul className="account-list">
                     {PROVIDERS.map((provider) => {
                       const linked = view.providers.includes(provider);
-                      const name = PROVIDER_NAMES[provider];
+                      const name = view.names[provider];
                       return (
                         <li className="account-item" key={provider}>
                           <span className="account-name">{name}</span>

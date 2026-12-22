@@ -1,5 +1,6 @@
 /**
- * A small client for the Worker's account endpoints (docs/backend.md). Every request is
+ * A small client for the Worker's account endpoints (docs/backend.md). In the iOS and Android apps
+ * native.ts supplies the requests. In a browser every request is
  * same-origin, carries the browser's own cookies and nothing else, and is never cached. The browser
  * adds the Origin header the Worker checks on every write. Nothing here sends a record: sync is a
  * separate client.
@@ -7,7 +8,7 @@
  * Sign-in itself is not a request here: it is a full-page navigation to `startUrl`, and the
  * provider sends the browser back to `/?account=<outcome>` (see accountReturn.ts).
  */
-import { isProvider, type AccountFailure, type AccountResult, type AccountSession, type Health, type Provider, type SessionState } from "./types";
+import { PROVIDERS, isProvider, type AccountFailure, type AccountResult, type AccountSession, type Health, type Provider, type SessionState } from "./types";
 
 /**
  * The header every account write carries: the session the app showed when the person chose the
@@ -114,6 +115,11 @@ function sessionsFrom(body: unknown): readonly AccountSession[] | undefined {
   return sessions.every((session) => session !== undefined) ? (sessions) : undefined;
 }
 
+function namesFrom(value: unknown): Readonly<Record<Provider, string>> {
+  const given = isRecord(value) ? value : {};
+  return Object.fromEntries(PROVIDERS.map((provider) => [provider, typeof given[provider] === "string" ? given[provider] : provider])) as Record<Provider, string>;
+}
+
 export function createAccountClient(options: AccountClientOptions = {}): AccountClient {
   // Called through a wrapper: the browser's fetch refuses to run detached from the window.
   const fetchImpl: FetchLike = options.fetch ?? ((input, init) => fetch(input, init));
@@ -163,9 +169,10 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
   return {
     async health() {
       const answer = await call("GET", "/health");
-      if (answer === "offline" || answer.status !== 200 || !isRecord(answer.body) || answer.body.ok !== true) return { accounts: "no-answer", sync: false };
-      if (answer.body.accounts === true) return { accounts: "on", sync: answer.body.sync === true };
-      return { accounts: answer.body.accounts === false ? "off" : "no-answer", sync: false };
+      if (answer === "offline" || answer.status !== 200 || !isRecord(answer.body) || answer.body.ok !== true) return { accounts: "no-answer", sync: false, names: namesFrom(undefined) };
+      const names = namesFrom(answer.body.names);
+      if (answer.body.accounts === true) return { accounts: "on", sync: answer.body.sync === true, names };
+      return { accounts: answer.body.accounts === false ? "off" : "no-answer", sync: false, names };
     },
     session: () => request("GET", "/auth/session", sessionStateFrom),
     signOut: (shown) => request("POST", "/auth/signout", (body) => (isRecord(body) && body.signedIn === false ? null : undefined), shown),

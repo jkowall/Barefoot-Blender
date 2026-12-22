@@ -23,9 +23,8 @@ export interface ReturnRead {
 
 /**
  * Reads an address. Pure: the caller replaces the address. Other query parameters are kept, and so is
- * the hash. A path that starts with more
- * than one slash keeps one: `//example.org` as the start of a replacement would name another origin,
- * which the browser refuses.
+ * the hash. A path that starts with more than one slash keeps one: `//example.org` as the start of a
+ * replacement would name another origin, which the browser refuses.
  */
 export function readAccountReturn(address: AddressParts): ReturnRead {
   const query = new URLSearchParams(address.search);
@@ -58,6 +57,11 @@ export function captureAccountReturn(win: Pick<Window, "location" | "history"> |
   } catch {
     // The outcome is still shown; the address keeps its query until the next navigation.
   }
+}
+
+/** Holds the outcome of a sign-in that came back to the iOS or Android app, which has no address to read. */
+export function holdAccountOutcome(outcome: AccountOutcome | undefined): void {
+  held = outcome;
 }
 
 /** The outcome this page load came back with, if any, without taking it. */
