@@ -56,6 +56,7 @@ import { NumberInput } from "./NumberInput";
 import { SelectInput } from "./SelectInput";
 import TankContextFields from "./TankContextFields";
 import TrainingMathPanel from "./TrainingMathPanel";
+import { Notice } from "./Notice";
 
 
 
@@ -1035,16 +1036,16 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
       {result && (
         <AccordionItem title="Blend Plan" isOpen={planOpen} onToggle={() => setPlanOpen(!planOpen)}>
           {!result.success && result.errors.length > 0 && (
-            <div className="error">{result.errors[0]}</div>
+            <Notice tone="error">{result.errors[0]}</Notice>
           )}
           {result.success && result.steps.length === 0 && (
-            <div className="error">No gas additions required.</div>
+            <div className="table-note">No gas additions required.</div>
           )}
           {showBaseBlendPlan && blendPlanItems && <ol className="result-list">{blendPlanItems}</ol>}
           {result.warnings.map((warning) => (
-            <div key={warning} className="warning">
+            <Notice key={warning} tone="caution">
               {warning}
-            </div>
+            </Notice>
           ))}
           {trainingMath && baseVolumes && (
             <TrainingMathPanel
@@ -1187,9 +1188,9 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
                 Stage temps default to the initial temperature. Enter a measured cylinder temperature on a stop row to update that stop and any following unedited stops.
               </div>
               {!realGasResult.success && realGasResult.errors.map((error) => (
-                <div key={error} className="warning">
+                <Notice key={error} tone="caution">
                   {error}
-                </div>
+                </Notice>
               ))}
               {realGasResult.success && realGasResult.steps.length === 0 && (
                 <div className="table-note">No corrected gas additions required.</div>
@@ -1243,9 +1244,9 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
                 </>
               )}
               {realGasResult.warnings.map((warning) => (
-                <div key={warning} className="warning">
+                <Notice key={warning} tone="caution">
                   {warning}
-                </div>
+                </Notice>
               ))}
             </div>
           )}
@@ -1410,14 +1411,14 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
               </div>
 
               {sensitivityAnalysis.warnings.map((warning) => (
-                <div key={warning} className="warning">
+                <Notice key={warning} tone="caution">
                   {warning}
-                </div>
+                </Notice>
               ))}
               <div className="table-note">Metrics show changes relative to the baseline plan.</div>
             </>
           ) : (
-            <div className="warning">{sensitivityAnalysis.error}</div>
+            <Notice tone="caution">{sensitivityAnalysis.error}</Notice>
           )}
         </AccordionItem>
       )}
@@ -1435,9 +1436,9 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
                   </div>
                 </>
               ) : (
-                <div className="warning">
+                <Notice tone="caution">
                   {requiredStart?.errors[0] ?? "Target cannot be met without helium addition."}
-                </div>
+                </Notice>
               )}
             </div>
             <div className="reverse-block">
@@ -1464,9 +1465,9 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
                   )}
                 </>
               ) : (
-                <div className="warning">
+                <Notice tone="caution">
                   {noHeliumTarget?.errors[0] ?? "Unable to determine a helium-free target."}
-                </div>
+                </Notice>
               )}
             </div>
           </div>

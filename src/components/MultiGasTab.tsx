@@ -43,6 +43,7 @@ import { GasSourceRow } from "./GasSourceRow";
 import { SelectInput } from "./SelectInput";
 import TankContextFields from "./TankContextFields";
 import TrainingMathPanel from "./TrainingMathPanel";
+import { Notice } from "./Notice";
 import {
   findMatchingIdealAlternative,
   moveGasSource,
@@ -908,7 +909,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
   ) : null;
 
   return (
-    <ErrorBoundary fallback={<div className="error">MultiGasTab crashed. Please check the console for details.</div>}>
+    <ErrorBoundary fallback={<Notice tone="caution">MultiGasTab crashed. Please check the console for details.</Notice>}>
       <AccordionItem title="Start Tank" defaultOpen={true}>
         <div className="grid two">
           <NumberInput
@@ -1047,13 +1048,13 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
         <AccordionItem title="Blend Options" defaultOpen={true}>
           {showRealGasPlan ? (
             !realGasResult.success && realGasResult.errors.map((error) => (
-              <div key={error} className="error">{error}</div>
+              <Notice key={error} tone="error">{error}</Notice>
             ))
           ) : (
             planModel === "idealFallback" && realGasResult && !realGasResult.success && (
               <div className="warnings">
                 {realGasResult.errors.map((error) => (
-                  <div key={error} className="warning">{error}</div>
+                  <Notice key={error} tone="caution">{error}</Notice>
                 ))}
                 <div className="table-note">Showing the ideal partial-pressure plan instead.</div>
               </div>
@@ -1151,7 +1152,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
                       {selectedRealGasAlternative.warnings.length > 0 && (
                         <div className="warnings">
                           {selectedRealGasAlternative.warnings.map((warning) => (
-                            <div key={warning} className="warning">{warning}</div>
+                            <Notice key={warning} tone="caution">{warning}</Notice>
                           ))}
                         </div>
                       )}
@@ -1180,7 +1181,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
               {realGasResult.warnings.length > 0 && (
                 <div className="warnings">
                   {realGasResult.warnings.map((warning) => (
-                    <div key={warning} className="warning">{warning}</div>
+                    <Notice key={warning} tone="caution">{warning}</Notice>
                   ))}
                 </div>
               )}
@@ -1188,7 +1189,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
           ) : blendResult && (
             <>
               {!blendResult.success && (
-                <div className="error">{blendResult.error}</div>
+                <Notice tone="error">{blendResult.error}</Notice>
               )}
 
               {blendResult.success && blendResult.alternatives.length > 0 && (
@@ -1275,7 +1276,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
               {blendResult.warnings.length > 0 && (
                 <div className="warnings">
                   {blendResult.warnings.map((warning) => (
-                    <div key={warning} className="warning">{warning}</div>
+                    <Notice key={warning} tone="caution">{warning}</Notice>
                   ))}
                 </div>
               )}

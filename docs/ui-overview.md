@@ -77,7 +77,10 @@ Actions are persisted immediately through the Zustand store; closing the panel h
 ## Interaction Patterns
 
 - Inputs predominantly use native number fields with step sizes tuned for PSI vs. bar and feet vs. meters.
-- Error, warning, and success messages display inline within their respective cards.
+- Messages display inline within their respective cards, through `src/components/Notice.tsx`. Each tone has its own icon, border, and spoken word, so none depends on color alone:
+  - Red with an octagon means only that a blend can't be made.
+  - Violet with a triangle is a caution: the result is usable, but look first. Bleed steps are violet too.
+  - Calculated results are always neutral text, never green, and no button is red.
 - Charts and lists render only when state is meaningful, keeping the UI compact for mobile.
 - Training Mode is off by default, persists through settings storage, and adds explanatory panels only under existing results.
 

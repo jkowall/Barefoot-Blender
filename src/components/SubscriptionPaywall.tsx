@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 import type { SubscriptionStatus } from "../services/subscription";
+import { Notice } from "./Notice";
 
 const PRIVACY_URL = "https://trimix-blender.com/privacy/";
 const TERMS_URL = "https://trimix-blender.com/terms/";
@@ -37,7 +38,7 @@ const SubscriptionPaywall = ({
         <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy Policy</a>
         <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">Terms of Use (EULA)</a>
       </div>
-      {status.error && <div className="warning">{status.error}</div>}
+      {status.error && <Notice tone="caution">{status.error}</Notice>}
       <div className="blocking-actions">
         <button className="calculate-button" type="button" disabled={status.loading} onClick={onPurchase}>
           {status.loading ? "Checking..." : "Subscribe"}
