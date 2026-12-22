@@ -12,7 +12,7 @@
 import type { Env } from "./env";
 import { error, isSameOrigin, json, readBearer, readJson } from "./http";
 import { currentSession } from "./sessions";
-import { authEnabled, withinLimit, type Deps } from "./auth";
+import { authEnabled, clientKey, withinLimit, type Deps } from "./auth";
 import {
   ACCOUNT_HEADER,
   DELETABLE_KINDS,
@@ -161,6 +161,8 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
   // The iOS and Android apps send a bearer token instead of the browser's cookie, and no origin.
   if (readBearer(request) === null && !isSameOrigin(request, env.APP_ORIGIN)) return error(403, "cross-origin");
 
+  // Before the session is looked up, like every account request (auth.ts).
+  if (!(await withinLimit(env.ACCOUNT_LIMITER, `sync:${clientKey(request)}`))) return error(429, "rate-limited");
   const now = deps.now();
   const session = await currentSession(env, request, now);
   if (session === null) return error(401, "signed-out");
