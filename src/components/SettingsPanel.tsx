@@ -290,7 +290,6 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
         </footer>
       </div>
     </DialogFrame>
-    {/* Beside the settings dialog, not in it: Escape would otherwise close both. */}
     <ConfirmDialog
       open={gasToRemove !== null}
       title={`Remove ${gasToRemove?.name ?? "this gas"}?`}

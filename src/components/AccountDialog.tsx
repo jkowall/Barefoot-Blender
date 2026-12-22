@@ -327,8 +327,6 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
         </div>
       </DialogFrame>
 
-      {/* Beside the other dialog, not in it: React passes a dialog's cancel event up to its parents, so
-          Escape here would close both. */}
       <ConfirmDialog
         body={ACCOUNT.confirmBody.map((line) => (
           <p key={line}>{line}</p>
