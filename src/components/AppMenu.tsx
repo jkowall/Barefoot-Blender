@@ -1,9 +1,8 @@
-import { AppSwitcher, AppsIcon, Menu, PersonIcon, SettingsIcon, GuideIcon } from "barefoot-design";
+import { AppSwitcher, AppsIcon, Avatar, AvatarButton, GuideIcon, Menu, SettingsIcon } from "barefoot-design";
 import { useState, useSyncExternalStore, type JSX } from "react";
 import { useProfileStore } from "../state/profile";
 import "./AppMenu.css";
 import { BAREFOOT_APPS } from "../utils/barefootApps";
-import { initialsOf } from "../utils/initials";
 
 const WIDE_QUERY = "(min-width: 900px)";
 
@@ -15,17 +14,6 @@ const subscribeToWidth = (onChange: () => void): (() => void) => {
 
 const useIsWide = (): boolean =>
   useSyncExternalStore(subscribeToWidth, () => window.matchMedia(WIDE_QUERY).matches, () => false);
-
-type AvatarProps = { name: string; large?: boolean };
-
-const Avatar = ({ name, large = false }: AvatarProps): JSX.Element => {
-  const initials = initialsOf(name);
-  return (
-    <span aria-hidden="true" className={`app-avatar ${large ? "large" : ""}`}>
-      {initials === "" ? <PersonIcon /> : initials}
-    </span>
-  );
-};
 
 const AppsNote = (): JSX.Element => (
   <p className="app-menu-note">The others open in a new tab. No record goes from one app to another.</p>
@@ -66,15 +54,11 @@ const AppMenu = ({ onOpenSettings, onAddName }: AppMenuProps): JSX.Element => {
           <AppsIcon />
         </button>
       )}
-      <button
-        aria-haspopup="dialog"
-        aria-label={name === "" ? "Menu" : `Menu, ${name}`}
-        className="app-menu-button"
-        type="button"
+      <AvatarButton
+        label={name === "" ? "Menu" : `Menu, ${name}`}
+        name={name}
         onClick={() => setOpen("profile")}
-      >
-        <Avatar name={name} />
-      </button>
+      />
 
       <Menu
         label="Menu"
@@ -99,7 +83,8 @@ const AppMenu = ({ onOpenSettings, onAddName }: AppMenuProps): JSX.Element => {
             title: "Support",
             icon: <GuideIcon />,
             external: true,
-            onChoose: closeThen(() => window.open("/support/", "_blank", "noopener"))
+            href: "/support/",
+            onChoose: close
           }
         ]}
       >
@@ -120,7 +105,6 @@ const AppMenu = ({ onOpenSettings, onAddName }: AppMenuProps): JSX.Element => {
         open={open === "apps"}
         onClose={close}
         head={<h2 className="app-menu-heading">Barefoot apps</h2>}
-        items={[]}
       >
         <AppSwitcher apps={BAREFOOT_APPS} />
         <AppsNote />

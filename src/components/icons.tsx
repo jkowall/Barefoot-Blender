@@ -1,30 +1,7 @@
-import type { JSX, ReactNode } from "react";
+import type { JSX } from "react";
+import { Icon } from "barefoot-design";
 
-// Blender's own places in the navigation, drawn like barefoot-design's icons, which have none for a tank or mixing.
-const Icon = ({ children }: { children: ReactNode }): JSX.Element => (
-  <svg
-    aria-hidden="true"
-    className="bf-icon"
-    fill="none"
-    height="24"
-    stroke="currentColor"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    strokeWidth="1.75"
-    viewBox="0 0 24 24"
-    width="24"
-  >
-    {children}
-  </svg>
-);
-
-export const TankIcon = (): JSX.Element => (
-  <Icon>
-    <path d="M10 3h4v3h-4z" />
-    <path d="M7 10a4 4 0 0 1 4-4h2a4 4 0 0 1 4 4v11H7z" />
-    <path d="M7 13h10M7 16.5h10" />
-  </Icon>
-);
+// Blender's own places in the navigation, in the shared icons' frame. The package has none for these three.
 
 export const TopOffIcon = (): JSX.Element => (
   <Icon>
