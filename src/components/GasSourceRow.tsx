@@ -1,10 +1,10 @@
 import { memo, useMemo, type JSX } from "react";
+import { Button, ChevronRightIcon, DeleteIcon, NumberRow, SelectField, Toggle } from "barefoot-design";
 import type { GasSourceInput } from "../state/session";
 import type { PressureUnit } from "../state/settings";
 import { type GasSelection, clampPercent } from "../utils/calculations";
 import { formatGasOptionLabel } from "../utils/format";
 import { NumberInput } from "./NumberInput";
-import { SelectInput } from "./SelectInput";
 
 type Props = {
   source: GasSourceInput;
@@ -59,80 +59,60 @@ export const GasSourceRow = memo(({
 
   return (
     <div className="gas-source-row">
-      <div className="grid two">
-        <SelectInput
-          label={`Gas ${index + 1}`}
-          labelAction={
-            (showMoveControls || canRemove) && (
-              <span className="gas-source-actions">
-                {showMoveControls && (
-                  <>
-                    <button
-                      type="button"
-                      className="move-gas-btn"
-                      onClick={() => onMove?.(index, -1)}
-                      disabled={!canMoveUp}
-                      title="Fill this gas earlier"
-                      aria-label={`Move Gas ${index + 1} up`}
-                    >
-                      ▲
-                    </button>
-                    <button
-                      type="button"
-                      className="move-gas-btn"
-                      onClick={() => onMove?.(index, 1)}
-                      disabled={!canMoveDown}
-                      title="Fill this gas later"
-                      aria-label={`Move Gas ${index + 1} down`}
-                    >
-                      ▼
-                    </button>
-                  </>
-                )}
-                {canRemove && (
-                  <button
-                    type="button"
-                    className="remove-gas-btn"
-                    onClick={() => onRemove(index)}
-                    title="Remove gas source"
-                    aria-label={`Remove Gas ${index + 1}`}
-                  >
-                    ✕
-                  </button>
-                )}
-              </span>
-            )
-          }
-          value={source.id}
-          onChange={(event) =>
-            onUpdate(index, { id: event.target.value })
-          }
-        >
-          {options.map((option: GasSelection) => (
-            <option key={option.id} value={option.id}>
-              {formatGasOptionLabel(option)}
-            </option>
-          ))}
-        </SelectInput>
-        <div className="field">
-          <label>Enabled</label>
-          <input
-            type="checkbox"
-            checked={source.enabled}
-            onChange={(event) =>
-              onUpdate(index, { enabled: event.target.checked })
-            }
-          />
+      <SelectField
+        label={`Gas ${index + 1}`}
+        value={source.id}
+        options={options.map((option) => ({ value: option.id, label: formatGasOptionLabel(option) }))}
+        onChange={(value) => onUpdate(index, { id: value })}
+      />
+      {(showMoveControls || canRemove) && (
+        <div className="gas-source-actions">
+          {showMoveControls && (
+            <>
+              <Button
+                icon={<ChevronRightIcon className="bf-icon icon-up" />}
+                onClick={() => onMove?.(index, -1)}
+                disabled={!canMoveUp}
+                title="Fill this gas earlier"
+                aria-label={`Move Gas ${index + 1} up`}
+              >
+                Up
+              </Button>
+              <Button
+                icon={<ChevronRightIcon className="bf-icon icon-down" />}
+                onClick={() => onMove?.(index, 1)}
+                disabled={!canMoveDown}
+                title="Fill this gas later"
+                aria-label={`Move Gas ${index + 1} down`}
+              >
+                Down
+              </Button>
+            </>
+          )}
+          {canRemove && (
+            <Button
+              variant="destructive"
+              icon={<DeleteIcon />}
+              onClick={() => onRemove(index)}
+              title="Remove gas source"
+              aria-label={`Remove Gas ${index + 1}`}
+            >
+              Remove
+            </Button>
+          )}
         </div>
-      </div>
+      )}
+      <Toggle
+        label={`Use Gas ${index + 1}`}
+        checked={source.enabled}
+        onChange={(enabled) => onUpdate(index, { enabled })}
+      />
       {source.id === "custom" && (
         <>
-          <div className="grid two">
+          <NumberRow label="Custom mix">
             <NumberInput
-              label="Custom O2 %"
-              min={0}
-              max={100}
-              step={0.1}
+              label="Custom O2"
+              unit="%"
               value={source.customO2}
               onChange={(val) => {
                 if (val === undefined) {
@@ -144,10 +124,8 @@ export const GasSourceRow = memo(({
               }}
             />
             <NumberInput
-              label="Custom He %"
-              min={0}
-              max={100}
-              step={0.1}
+              label="Custom He"
+              unit="%"
               value={source.customHe}
               onChange={(val) => {
                 if (val === undefined) {
@@ -158,14 +136,13 @@ export const GasSourceRow = memo(({
                 }
               }}
             />
-          </div>
+          </NumberRow>
           <div className="table-note">N2 auto-balances remaining fraction.</div>
         </>
       )}
       <NumberInput
-        label={`Bank Available Pressure (${pressureUnit.toUpperCase()})`}
-        min={0}
-        step={pressureUnit === "psi" ? 10 : 1}
+        label="Bank Available Pressure"
+        unit={pressureUnit.toUpperCase()}
         value={source.maxPressure}
         placeholder="Unlimited"
         onChange={(val) => onUpdate(index, { maxPressure: val === undefined ? undefined : Math.max(0, val) })}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FocusEvent, type JSX } from "react";
+import { Button, NumberRow, SelectField, Slider } from "barefoot-design";
 import type { SettingsSnapshot } from "../state/settings";
 import { useSessionStore, type TopOffInput } from "../state/session";
 import {
@@ -614,79 +615,65 @@ const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX
   return (
     <>
       <AccordionItem title="Start Tank" defaultOpen={true}>
-        <div className="grid two">
+        <NumberRow label="Start tank">
           <NumberInput
-            label="Current O2 %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Oxygen"
+            unit="%"
             value={topOff.startO2}
             onChange={(val) => updateField("startO2", val)}
             onBlur={() => updateField("startO2", clampPercent(topOff.startO2 ?? 0))}
           />
           <NumberInput
-            label="Current He %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Helium"
+            unit="%"
             value={topOff.startHe}
             onChange={(val) => updateField("startHe", val)}
             onBlur={() => updateField("startHe", clampPercent(topOff.startHe ?? 0))}
           />
           <NumberInput
-            label={`Current Pressure (${settings.pressureUnit.toUpperCase()})`}
-            min={0}
-            step={settings.pressureUnit === "psi" ? 10 : 1}
+            label="Pressure"
+            unit={settings.pressureUnit.toUpperCase()}
             value={topOff.startPressure}
             onChange={(val) => updateField("startPressure", val)}
             onBlur={() => updateField("startPressure", clampPressure(topOff.startPressure ?? 0))}
           />
-          {settings.gasModel === "gerg2008" && (
-            <NumberInput
-              label={`Start Temp (${temperatureLabel})`}
-              step={1}
-              value={startTemperatureF === undefined ? undefined : toDisplayTemperature(startTemperatureF, settings.temperatureUnit)}
-              onChange={updateTemperatureField}
-              onBlur={restoreDefaultStartTemperature}
-              selectOnClick={true}
-            />
-          )}
-        </div>
+        </NumberRow>
+        {settings.gasModel === "gerg2008" && (
+          <NumberInput
+            label="Start Temp"
+            unit={temperatureLabel}
+            signed
+            value={startTemperatureF === undefined ? undefined : toDisplayTemperature(startTemperatureF, settings.temperatureUnit)}
+            onChange={updateTemperatureField}
+            onBlur={restoreDefaultStartTemperature}
+            selectOnClick
+          />
+        )}
       </AccordionItem>
 
       <AccordionItem title="Top-Off" defaultOpen={true}>
-        <div className="field">
-          <label>Select Gas</label>
-          <select
-            value={selectedTopGas?.id ?? ""}
-            onChange={(event) =>
-              updateField("topGasId", event.target.value)
-            }
-          >
-            {topOffOptions.map((option) => (
-              <option key={option.id} value={option.id}>
-                {formatGasOptionLabel(option)}
-              </option>
-            ))}
-          </select>
-        </div>
+        <SelectField
+          label="Select Gas"
+          value={selectedTopGas?.id ?? ""}
+          options={topOffOptions.map((option) => ({ value: option.id, label: formatGasOptionLabel(option) }))}
+          onChange={(value) => updateField("topGasId", value)}
+        />
         <NumberInput
-          label={`Goal Pressure (${settings.pressureUnit.toUpperCase()})`}
-          min={0}
-          step={settings.pressureUnit === "psi" ? 10 : 1}
+          label="Goal Pressure"
+          unit={settings.pressureUnit.toUpperCase()}
           value={topOff.finalPressure}
           onChange={(val) => updateField("finalPressure", val)}
           onBlur={() => updateField("finalPressure", clampPressure(topOff.finalPressure ?? 0))}
         />
-        <button className="calculate-button" type="button" onClick={onCalculate}>
+        <Button variant="primary" size="large" block onClick={onCalculate}>
           Calculate
-        </button>
+        </Button>
       </AccordionItem>
 
       {result && (
         <AccordionItem title="Result" defaultOpen={true}>
           {!result.success && result.errors.length > 0 && (
-            <Notice tone="error">{result.errors[0]}</Notice>
+            <Notice tone="error" title="This top-off can't be made" announce>{result.errors[0]}</Notice>
           )}
           {result.success && (
             <div className="grid two">
@@ -702,12 +689,13 @@ const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX
           )}
           {settings.gasModel === "gerg2008" && (
             <NumberInput
-              label={`Result Temp (${temperatureLabel})`}
-              step={1}
+              label="Result Temp"
+              unit={temperatureLabel}
+              signed
               value={resultTemperatureF === undefined ? undefined : toDisplayTemperature(resultTemperatureF, settings.temperatureUnit)}
               onChange={updateResultTemperatureField}
               onBlur={restoreDefaultResultTemperature}
-              selectOnClick={true}
+              selectOnClick
             />
           )}
           {result.success && (
@@ -745,9 +733,9 @@ const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX
           )}
           {result.success && (
             <div className="result-actions">
-              <button className="settings-button" type="button" onClick={copyResultToStartTank}>
+              <Button onClick={copyResultToStartTank}>
                 Copy Result to Start Tank
-              </button>
+              </Button>
             </div>
           )}
           {copyConfirmation && (
@@ -870,21 +858,18 @@ const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX
 
       {showBleedPreview && bleedPreview && (
         <AccordionItem title={bleedPreview.model === "gerg2008" ? "Bleed-Down What-If (GERG-2008)" : "Bleed-Down What-If"} defaultOpen={false}>
-          <div className="field">
-            <label>Bleed Amount ({settings.pressureUnit.toUpperCase()})</label>
-            <input
-              type="range"
-              min={0}
-              max={bleedSliderMaxDisplay}
-              step={bleedSliderStepDisplay}
-              value={bleedSliderValueDisplay}
-              onChange={(event) => {
-                const displayValue = Number(event.target.value);
-                const nextPsi = fromDisplayPressure(displayValue, settings.pressureUnit);
-                setBleedPsi(clampPressure(Math.min(nextPsi, startPressurePsi)));
-              }}
-            />
-          </div>
+          <Slider
+            label={`Bleed Amount (${settings.pressureUnit.toUpperCase()})`}
+            min={0}
+            max={bleedSliderMaxDisplay}
+            step={bleedSliderStepDisplay}
+            value={bleedSliderValueDisplay}
+            display={formatPressure(effectiveBleedPsi, settings.pressureUnit)}
+            onChange={(displayValue) => {
+              const nextPsi = fromDisplayPressure(displayValue, settings.pressureUnit);
+              setBleedPsi(clampPressure(Math.min(nextPsi, startPressurePsi)));
+            }}
+          />
           <div className="sensitivity-summary">
             <span>Bleed {formatPressure(effectiveBleedPsi, settings.pressureUnit)}</span>
             <span>Adjusted Start {formatPressure(adjustedStartPsi, settings.pressureUnit)}</span>
@@ -984,7 +969,7 @@ const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX
               ))}
             </>
           ) : (
-            <Notice tone="error">{bleedPreview.errors[0] ?? "Unable to compute bleed preview."}</Notice>
+            <Notice tone="error" title="This top-off can't be made">{bleedPreview.errors[0] ?? "Unable to compute bleed preview."}</Notice>
           )}
           <div className="table-note">Slider previews a bleed-down before topping-off; it does not modify the start inputs.</div>
         </AccordionItem>

@@ -3,21 +3,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Notice } from "./Notice";
 
 describe("Notice", () => {
-  test("names each tone in words, not only by color", () => {
-    const error = renderToStaticMarkup(<Notice tone="error">O2 + He must be 100% or less.</Notice>);
-    const caution = renderToStaticMarkup(<Notice tone="caution">Hypoxic mix (&lt;18% O2).</Notice>);
+  test("says that a blend can't be made, then why", () => {
+    const markup = renderToStaticMarkup(<Notice tone="error">O2 + He must be 100% or less.</Notice>);
 
-    expect(error).toContain("notice-error");
-    expect(error).toContain("Error: </span>O2 + He must be 100% or less.");
-    expect(caution).toContain("notice-caution");
-    expect(caution).toContain("Caution: </span>Hypoxic mix (&lt;18% O2).");
+    expect(markup).toContain('data-tone="alert"');
+    expect(markup).toContain("This blend can&#x27;t be made");
+    expect(markup).toContain("O2 + He must be 100% or less.");
   });
 
-  test("gives each tone its own shape", () => {
-    const outline = (markup: string): string | undefined => /<path d="([^"]+)"/.exec(markup)?.[1];
+  test("shows a caution once, in the caution tone", () => {
+    const markup = renderToStaticMarkup(<Notice tone="caution">Hypoxic mix (&lt;18% O2).</Notice>);
 
-    expect(outline(renderToStaticMarkup(<Notice tone="error">x</Notice>))).not.toBe(
-      outline(renderToStaticMarkup(<Notice tone="caution">x</Notice>))
-    );
+    expect(markup).toContain('data-tone="caution"');
+    expect(markup.match(/Hypoxic mix/g)).toHaveLength(1);
   });
 });

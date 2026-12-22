@@ -31,6 +31,10 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["logo.png", "logo-512.png", "logo-192.png", "logo-64.png"],
+      workbox: {
+        // The default, plus barefoot-design's fonts, so they show offline too.
+        globPatterns: ["**/*.{js,css,html,woff2}"]
+      },
       manifest: {
         name: "Barefoot Blender",
         short_name: "Blender",

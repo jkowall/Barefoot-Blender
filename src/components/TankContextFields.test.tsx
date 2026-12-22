@@ -12,8 +12,8 @@ describe("TankContextFields", () => {
       />
     );
 
-    expect(markup).toContain("Tank Volume (cu ft)");
-    expect(markup).toContain("Rated Pressure (PSI)");
+    expect(markup).toContain('Tank Volume</span><span class="bf-sr-only">, in cu ft<');
+    expect(markup).toContain('Rated Pressure</span><span class="bf-sr-only">, in PSI<');
     expect(markup).not.toContain("PSI per cu ft");
     expect(markup).not.toContain("Free gas liters");
     expect(markup).not.toContain("free gas liters");

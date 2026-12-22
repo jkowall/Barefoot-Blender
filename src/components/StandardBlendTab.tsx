@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type JSX, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type JSX } from "react";
+import { Button, ConfirmDialog, DeleteIcon, NumberRow, SelectField, Slider } from "barefoot-design";
 import type { GasModel, SettingsSnapshot } from "../state/settings";
 import {
   useSessionStore,
@@ -53,7 +54,6 @@ import { fromDisplayPressure, resolveFillPressureDisplay, toDisplayPressure } fr
 import { resolveBlendPlanStopPressures } from "../utils/standardBlendPlan";
 import { AccordionItem } from "./Accordion";
 import { NumberInput } from "./NumberInput";
-import { SelectInput } from "./SelectInput";
 import TankContextFields from "./TankContextFields";
 import TrainingMathPanel from "./TrainingMathPanel";
 import { Notice } from "./Notice";
@@ -407,6 +407,7 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
   const [sensitivityDeltaPsi, setSensitivityDeltaPsi] = useState(0);
   const [planOpen, setPlanOpen] = useState(false);
   const [costOpen, setCostOpen] = useState(false);
+  const [pendingRemoval, setPendingRemoval] = useState<StandardBlendHistoryEntry | "all" | null>(null);
   const { tankSizeCuFt, tankRatedPressurePsi } = resolveInputTankContext(
     standardBlend,
     settings.defaultTankSizeCuFt,
@@ -608,13 +609,6 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
       standardBlend.fillTemperatureF
     );
     return temperatureF === undefined ? undefined : toDisplayTemperatureInput(temperatureF, settings.temperatureUnit);
-  };
-
-  const selectTempOnEnter = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      event.currentTarget.select();
-    }
   };
 
   const onCalculate = (): void => {
@@ -952,91 +946,74 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
   return (
     <>
       <AccordionItem title="Start Tank" defaultOpen={true}>
-        <div className="grid two">
+        <NumberRow label="Start tank">
           <NumberInput
-            label="Start O2 %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Oxygen"
+            unit="%"
             value={standardBlend.startO2}
             onChange={(val) => updateField("startO2", val)}
             onBlur={() => updateField("startO2", clampPercent(standardBlend.startO2 ?? 0))}
           />
           <NumberInput
-            label="Start He %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Helium"
+            unit="%"
             value={standardBlend.startHe}
             onChange={(val) => updateField("startHe", val)}
             onBlur={() => updateField("startHe", clampPercent(standardBlend.startHe ?? 0))}
           />
           <NumberInput
-            label={`Start Pressure (${settings.pressureUnit.toUpperCase()})`}
-            min={0}
-            step={settings.pressureUnit === "psi" ? 10 : 1}
+            label="Pressure"
+            unit={settings.pressureUnit.toUpperCase()}
             value={standardBlend.startPressure}
             onChange={(val) => updateField("startPressure", val)}
             onBlur={() => updateField("startPressure", clampPressure(standardBlend.startPressure ?? 0))}
           />
-        </div>
+        </NumberRow>
       </AccordionItem>
 
       <AccordionItem title="Target Blend" defaultOpen={true}>
-        <div className="grid two">
+        <NumberRow label="Target blend">
           <NumberInput
-            label="Target O2 %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Oxygen"
+            unit="%"
             value={standardBlend.targetO2}
             onChange={(val) => updateField("targetO2", val)}
             onBlur={() => updateField("targetO2", clampPercent(standardBlend.targetO2 ?? 0))}
           />
           <NumberInput
-            label="Target He %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Helium"
+            unit="%"
             value={standardBlend.targetHe}
             onChange={(val) => updateField("targetHe", val)}
             onBlur={() => updateField("targetHe", clampPercent(standardBlend.targetHe ?? 0))}
           />
           <NumberInput
-            label={`Target Pressure (${settings.pressureUnit.toUpperCase()})`}
-            min={0}
-            step={settings.pressureUnit === "psi" ? 10 : 1}
+            label="Pressure"
+            unit={settings.pressureUnit.toUpperCase()}
             value={standardBlend.targetPressure}
             onChange={(val) => updateField("targetPressure", val)}
             onBlur={() => updateField("targetPressure", clampPressure(standardBlend.targetPressure ?? 0))}
           />
-        </div>
+        </NumberRow>
       </AccordionItem>
 
       <AccordionItem title="Top-Off Gas" defaultOpen={true}>
-        <SelectInput
+        <SelectField
           label="Select Gas"
           value={selectedTopGas?.id ?? ""}
-          onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-            updateField("topGasId", event.target.value)
-          }
-        >
-          {topOffOptions.map((option) => (
-            <option key={option.id} value={option.id}>
-              {formatGasOptionLabel(option)}
-            </option>
-          ))}
-        </SelectInput>
-        <div className="table-note">What gas is being used other than oxygen and helium?</div>
-        <button className="calculate-button" type="button" onClick={onCalculate}>
+          options={topOffOptions.map((option) => ({ value: option.id, label: formatGasOptionLabel(option) }))}
+          onChange={(value) => updateField("topGasId", value)}
+          hint="What gas is being used other than oxygen and helium?"
+        />
+        <Button variant="primary" size="large" block onClick={onCalculate}>
           Calculate
-        </button>
+        </Button>
       </AccordionItem>
 
       {result && (
         <AccordionItem title="Blend Plan" isOpen={planOpen} onToggle={() => setPlanOpen(!planOpen)}>
           {!result.success && result.errors.length > 0 && (
-            <Notice tone="error">{result.errors[0]}</Notice>
+            <Notice tone="error" announce>{result.errors[0]}</Notice>
           )}
           {result.success && result.steps.length === 0 && (
             <div className="table-note">No gas additions required.</div>
@@ -1168,20 +1145,22 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
               <div className="section-title">GERG-2008 Corrected Stops</div>
               <div className="real-gas-temperature-grid">
                 <NumberInput
-                  label={`Initial Temp (${temperatureLabel})`}
-                  step={1}
+                  label="Initial Temp"
+                  unit={temperatureLabel}
+                  signed
                   value={clearableTemperatures.display("startTemperatureF", toDisplayTemperatureInput(startTemperatureF, settings.temperatureUnit))}
                   onBlur={() => clearableTemperatures.endEdit("startTemperatureF", (saved) => saveTemperatureField("startTemperatureF", saved))}
                   onChange={(val) => updateTemperatureField("startTemperatureF", val)}
-                  onKeyDown={selectTempOnEnter}
+                  selectOnEnter
                 />
                 <NumberInput
-                  label={`Settled Temp (${temperatureLabel})`}
-                  step={1}
+                  label="Settled Temp"
+                  unit={temperatureLabel}
+                  signed
                   value={clearableTemperatures.display("settledTemperatureF", toDisplayTemperatureInput(settledTemperatureF, settings.temperatureUnit))}
                   onBlur={() => clearableTemperatures.endEdit("settledTemperatureF", (saved) => saveTemperatureField("settledTemperatureF", saved))}
                   onChange={(val) => updateTemperatureField("settledTemperatureF", val)}
-                  onKeyDown={selectTempOnEnter}
+                  selectOnEnter
                 />
               </div>
               <div className="table-note">
@@ -1214,11 +1193,12 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
                             </span>
                             <NumberInput
                               className="stage-temperature-field"
-                              label={`${stepLabel(row.kind)} Temp (${temperatureLabel})`}
-                              step={1}
+                              label={`${stepLabel(row.kind)} Temp`}
+                              unit={temperatureLabel}
+                              signed
                               value={stageTemperatureDisplay(row.kind)}
                               onChange={(val) => updateStageTemperatureField(row.kind, val)}
-                              onKeyDown={selectTempOnEnter}
+                              selectOnEnter
                             />
                           </div>
                           <div className="real-gas-step-detail">
@@ -1321,20 +1301,36 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
                       .join(", ")}
                   </div>
                   <div className="reverse-actions">
-                    <button className="settings-button" type="button" onClick={() => applyHistory(entry)}>
+                    <Button onClick={() => applyHistory(entry)}>
                       Recreate
-                    </button>
-                    <button className="settings-close" type="button" onClick={() => removeStandardBlendHistory(entry.id)}>
+                    </Button>
+                    <Button variant="destructive" icon={<DeleteIcon />} onClick={() => setPendingRemoval(entry)}>
                       Remove
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ))}
             </div>
+            <ConfirmDialog
+              open={pendingRemoval !== null}
+              title={pendingRemoval === "all" ? "Clear the blend history?" : "Remove this blend?"}
+              body={pendingRemoval === "all"
+                ? "Every saved blend is deleted from this device. This can't be undone."
+                : "The saved blend is deleted from this device. This can't be undone."}
+              confirmLabel={pendingRemoval === "all" ? "Clear history" : "Remove blend"}
+              confirmTone="irreversible"
+              confirmIcon={<DeleteIcon />}
+              onCancel={() => setPendingRemoval(null)}
+              onConfirm={() => {
+                if (pendingRemoval === "all") clearStandardBlendHistory();
+                else if (pendingRemoval) removeStandardBlendHistory(pendingRemoval.id);
+                setPendingRemoval(null);
+              }}
+            />
             <div className="history-actions">
-              <button className="settings-close" type="button" onClick={clearStandardBlendHistory}>
+              <Button variant="destructive" icon={<DeleteIcon />} onClick={() => setPendingRemoval("all")}>
                 Clear History
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -1342,22 +1338,19 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
 
       {result?.success && sensitivityAnalysis && (
         <AccordionItem title="Fill Sensitivity" defaultOpen={false}>
-          <div className="field">
-            <label>Adjust Start Pressure ({settings.pressureUnit.toUpperCase()})</label>
-            <input
-              type="range"
-              min={sliderMinDisplay}
-              max={sliderMaxDisplay}
-              step={sliderStepDisplay}
-              value={sliderValueDisplay}
-              onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                const nextDisplay = Number(event.target.value);
-                const nextPsi = fromDisplayPressure(nextDisplay, settings.pressureUnit);
-                const clampedPsi = Math.max(-negativeSensitivityLimitPsi, Math.min(SENSITIVITY_RANGE_PSI, nextPsi));
-                setSensitivityDeltaPsi(clampedPsi);
-              }}
-            />
-          </div>
+          <Slider
+            label={`Adjust Start Pressure (${settings.pressureUnit.toUpperCase()})`}
+            min={sliderMinDisplay}
+            max={sliderMaxDisplay}
+            step={sliderStepDisplay}
+            value={sliderValueDisplay}
+            display={formatSignedPressure(sensitivityAnalysis.deltaPsi, settings.pressureUnit)}
+            onChange={(nextDisplay) => {
+              const nextPsi = fromDisplayPressure(nextDisplay, settings.pressureUnit);
+              const clampedPsi = Math.max(-negativeSensitivityLimitPsi, Math.min(SENSITIVITY_RANGE_PSI, nextPsi));
+              setSensitivityDeltaPsi(clampedPsi);
+            }}
+          />
           <div className="sensitivity-summary">
             <span>Baseline {formatPressure(startPressurePsi, settings.pressureUnit)}</span>
             <span>
@@ -1449,13 +1442,11 @@ const StandardBlendTab = ({ settings, topOffOptions, trainingModeEnabled }: Prop
                     {formatPercentage(resolvedFields.targetO2)} O2 / {formatPercentage(noHeliumTarget.targetHe)} He
                   </div>
                   <div className="reverse-actions">
-                    <button
-                      className="settings-button"
-                      type="button"
+                    <Button
                       onClick={() => updateField("targetHe", Number(noHeliumTarget.targetHe.toFixed(1)))}
                     >
                       Apply He%
-                    </button>
+                    </Button>
                   </div>
                   <div className="table-note">O2 held at current target; remaining volume is N2.</div>
                   {noHeliumTarget.blend?.bleedPressure !== undefined && (
