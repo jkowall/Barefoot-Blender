@@ -888,7 +888,8 @@
 }
 
 /* Fields in a row stay the same height when one label wraps. */
-.bf-number-row > .bf-field {
+.bf-number-row .bf-field {
+  height: 100%;
   align-content: stretch;
 }
 
