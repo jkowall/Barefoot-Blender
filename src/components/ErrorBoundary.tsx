@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { Button } from "barefoot-design";
 import { logger } from "../utils/logger";
 
 interface Props {
@@ -36,17 +37,13 @@ class ErrorBoundary extends Component<Props, State> {
                     <h2>Something went wrong</h2>
                     <pre className="error-boundary-message">{this.state.error?.message}</pre>
                     <div className="error-boundary-actions">
-                        <button
-                            className="settings-button"
-                            type="button"
+                        <Button
                             onClick={() => this.setState({ hasError: false, error: null })}
                         >
                             Try again
-                        </button>
+                        </Button>
                         {this.state.error !== null && this.props.onReportBug !== undefined && (
-                            <button
-                                className="settings-button"
-                                type="button"
+                            <Button
                                 onClick={() => {
                                     if (this.state.error !== null) {
                                         this.props.onReportBug?.(this.state.error);
@@ -54,7 +51,7 @@ class ErrorBoundary extends Component<Props, State> {
                                 }}
                             >
                                 Report this crash
-                            </button>
+                            </Button>
                         )}
                     </div>
                     <div className="table-note">

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type JSX } from "react";
+import { Button, Checkbox, CloseIcon, DialogFrame, IconButton, TextField } from "barefoot-design";
 import { useSessionStore, type SessionState } from "../state/session";
 import { useSettingsStore, type SettingsSnapshot } from "../state/settings";
 import {
@@ -117,61 +118,37 @@ const BugReportDialog = ({
   };
 
   return (
-    <div className="bug-report-panel" role="dialog" aria-modal="true" aria-labelledby="bug-report-title">
-      <div className="card bug-report-card">
-        <div className="bug-report-header">
-          <h2 id="bug-report-title">Report bug</h2>
-          <button className="settings-close" type="button" onClick={onClose}>
-            Close
-          </button>
-        </div>
+    <DialogFrame open presentation="modal" onCancel={onClose} titleId="bug-report-title" focusSelector="textarea">
+      <div className="bf-dialog__panel">
+        <header className="bf-dialog__header">
+          <h2 className="bf-dialog__title" id="bug-report-title">Report bug</h2>
+          <IconButton icon={<CloseIcon />} label="Close" onClick={onClose} variant="quiet" />
+        </header>
 
         <div className="bug-report-form">
-          <div className="field">
-            <label htmlFor="bug-report-happened">What happened?</label>
-            <textarea
-              id="bug-report-happened"
-              rows={4}
-              value={whatHappened}
-              onChange={(event) => setWhatHappened(event.target.value)}
-            />
-          </div>
+          <TextField label="What happened?" multiline value={whatHappened} onChange={setWhatHappened} />
 
-          <div className="field">
-            <label htmlFor="bug-report-expected">What did you expect?</label>
-            <textarea
-              id="bug-report-expected"
-              rows={3}
-              value={expectedBehavior}
-              onChange={(event) => setExpectedBehavior(event.target.value)}
-            />
-          </div>
+          <TextField label="What did you expect?" multiline value={expectedBehavior} onChange={setExpectedBehavior} />
 
-          <div className="field">
-            <label htmlFor="bug-report-contact">Optional contact email</label>
+          <div className="bf-field">
+            <label className="bf-field__label" htmlFor="bug-report-contact">Optional contact email</label>
             <input
               id="bug-report-contact"
+              className="bf-text-input"
               type="email"
               value={contactEmail}
               onChange={(event) => setContactEmail(event.target.value)}
             />
           </div>
 
-          <label className="bug-report-checkbox">
-            <input
-              type="checkbox"
-              checked={includeDiagnostics}
-              onChange={(event) => setIncludeDiagnostics(event.target.checked)}
-            />
-            <span>Include app diagnostics</span>
-          </label>
+          <Checkbox label="Include app diagnostics" checked={includeDiagnostics} onChange={setIncludeDiagnostics} />
 
-          <div className="field">
-            <label htmlFor="bug-report-preview">Report preview</label>
+          <div className="bf-field">
+            <label className="bf-field__label" htmlFor="bug-report-preview">Report preview</label>
             <textarea
               id="bug-report-preview"
               ref={previewRef}
-              className="bug-report-preview"
+              className="bf-text-input bug-report-preview"
               readOnly
               rows={10}
               value={report.body}
@@ -186,16 +163,16 @@ const BugReportDialog = ({
           {status !== undefined && <div className="table-note">{status}</div>}
         </div>
 
-        <div className="bug-report-actions">
-          <button className="settings-close" type="button" onClick={() => void copyReport()}>
+        <footer className="bf-dialog__actions">
+          <Button onClick={() => void copyReport()}>
             Copy report
-          </button>
-          <button className="calculate-button bug-report-email" type="button" onClick={emailReport}>
+          </Button>
+          <Button variant="primary" onClick={emailReport}>
             Email report
-          </button>
-        </div>
+          </Button>
+        </footer>
       </div>
-    </div>
+    </DialogFrame>
   );
 };
 

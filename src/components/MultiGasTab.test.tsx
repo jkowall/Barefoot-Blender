@@ -236,9 +236,9 @@ describe("stage temperature recovery", () => {
       />
     );
 
-    expect(markup).toContain("Gas 1 Stage Temp (C)");
+    expect(markup).toContain(`Gas 1 Stage Temp</span><span class="bf-sr-only">, in C<`);
     expect(markup).not.toContain("Gas 2 Stage Temp");
-    expect(markup).toContain("Gas 3 Stage Temp (C)");
+    expect(markup).toContain(`Gas 3 Stage Temp</span><span class="bf-sr-only">, in C<`);
     expect(markup).toContain("Reset stage temps");
   });
 
@@ -272,7 +272,7 @@ describe("stage temperature recovery", () => {
         editKeys={["a", "c"]}
       />
     );
-    expect(markup).toContain("Gas 1 Stage Temp (F)");
+    expect(markup).toContain(`Gas 1 Stage Temp</span><span class="bf-sr-only">, in F<`);
   });
 });
 

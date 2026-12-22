@@ -1,4 +1,5 @@
 import type { JSX } from "react";
+import { Button } from "barefoot-design";
 import type { SubscriptionStatus } from "../services/subscription";
 import { Notice } from "./Notice";
 
@@ -40,15 +41,15 @@ const SubscriptionPaywall = ({
       </div>
       {status.error && <Notice tone="caution">{status.error}</Notice>}
       <div className="blocking-actions">
-        <button className="calculate-button" type="button" disabled={status.loading} onClick={onPurchase}>
+        <Button variant="primary" size="large" block disabled={status.loading} onClick={onPurchase}>
           {status.loading ? "Checking..." : "Subscribe"}
-        </button>
-        <button className="settings-close" type="button" disabled={status.loading} onClick={onRestore}>
+        </Button>
+        <Button block disabled={status.loading} onClick={onRestore}>
           Restore Purchases
-        </button>
-        <button className="link-button" type="button" onClick={onManage}>
+        </Button>
+        <Button variant="quiet" onClick={onManage}>
           Manage subscription
-        </button>
+        </Button>
       </div>
     </div>
   </div>

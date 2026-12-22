@@ -1,4 +1,5 @@
-import { useMemo, useState, useId, type FocusEvent, type JSX } from "react";
+import { useMemo, useState, type JSX } from "react";
+import { NumberRow, SelectField } from "barefoot-design";
 import type { SettingsSnapshot } from "../state/settings";
 import { useSessionStore } from "../state/session";
 import {
@@ -180,26 +181,23 @@ const UtilitiesTab = ({
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+    <>
       <AccordionItem title="Maximum Operating Depth" defaultOpen={true}>
-        <div className="grid two">
+        <NumberRow label="Maximum operating depth">
           <NumberInput
-            label="Gas O2 %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Gas O2"
+            unit="%"
             value={utilities.modGasO2}
             onChange={(val) => update({ modGasO2: val === undefined ? undefined : clampPercent(val) })}
           />
           <NumberInput
             label="Max PPO2"
-            min={0}
-            step={0.1}
+            unit="ATA"
             value={utilities.modMaxPPO2}
             onChange={(val) => update({ modMaxPPO2: val === undefined ? undefined : clampPressure(val) })}
           />
-        </div>
-        <div style={{ marginTop: "12px" }}>
+        </NumberRow>
+        <div className="utility-result">
           <div>Working MOD: {formatNumber(modResult.mod, 1)} {settings.depthUnit}</div>
           <div>Contingency MOD ({settings.defaultContingencyPPO2}): {formatNumber(modResult.contingency, 1)} {settings.depthUnit}</div>
         </div>
@@ -216,35 +214,32 @@ const UtilitiesTab = ({
       </AccordionItem>
 
       <AccordionItem title="Best Mix">
-        <div className="grid two">
+        <NumberRow label="Best mix">
           <NumberInput
-            label={`Target Depth (${settings.depthUnit})`}
-            min={0}
-            step={1}
+            label="Target Depth"
+            unit={settings.depthUnit}
             value={utilities.bestMixDepth}
             onChange={(val) => update({ bestMixDepth: val === undefined ? undefined : clampDepth(val) })}
           />
           <NumberInput
             label="Target PPO2"
-            min={0}
-            step={0.1}
+            unit="ATA"
             value={utilities.bestMixPPO2}
             onChange={(val) => update({ bestMixPPO2: val === undefined ? undefined : clampPressure(val) })}
           />
           <NumberInput
-            label={`Max END (${settings.depthUnit})`}
-            min={0}
-            step={1}
+            label="Max END"
+            unit={settings.depthUnit}
             value={utilities.bestMixMaxEND}
             onChange={(val) => update({ bestMixMaxEND: val === undefined ? undefined : clampDepth(val) })}
           />
-        </div>
-        <div style={{ marginTop: "12px" }}>
+        </NumberRow>
+        <div className="utility-result">
           <div>Best Mix: {formatNumber(bestMixResult.o2, 1)}% O2, {formatNumber(bestMixResult.he, 1)}% He</div>
           <div className="table-note">Oxygen counted as narcotic: {settings.oxygenIsNarcotic ? "Yes" : "No"}</div>
           {!bestMixResult.maxEndMet && (
             <Notice tone="caution">
-              Max END cannot be met at this PPO2: the oxygen alone is over the narcotic limit. This mix has an END of {formatNumber(bestMixReachedEND, 1)} {settings.depthUnit}.
+              {`Max END cannot be met at this PPO2: the oxygen alone is over the narcotic limit. This mix has an END of ${formatNumber(bestMixReachedEND, 1)} ${settings.depthUnit}.`}
             </Notice>
           )}
         </div>
@@ -265,24 +260,21 @@ const UtilitiesTab = ({
       </AccordionItem>
 
       <AccordionItem title="Equivalent Air Depth">
-        <div className="grid two">
+        <NumberRow label="Equivalent air depth">
           <NumberInput
-            label="Gas O2 %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Gas O2"
+            unit="%"
             value={utilities.eadO2}
             onChange={(val) => update({ eadO2: val === undefined ? undefined : clampPercent(val) })}
           />
           <NumberInput
-            label={`Depth (${settings.depthUnit})`}
-            min={0}
-            step={1}
+            label="Depth"
+            unit={settings.depthUnit}
             value={utilities.eadDepth}
             onChange={(val) => update({ eadDepth: val === undefined ? undefined : clampDepth(val) })}
           />
-        </div>
-        <div style={{ marginTop: "12px" }}>
+        </NumberRow>
+        <div className="utility-result">
           <div>EAD: {formatNumber(eadResult, 1)} {settings.depthUnit}</div>
         </div>
         {trainingModeEnabled && (
@@ -297,32 +289,27 @@ const UtilitiesTab = ({
       </AccordionItem>
 
       <AccordionItem title="Equivalent Narcotic Depth">
-        <div className="grid two">
+        <NumberRow label="Equivalent narcotic depth">
           <NumberInput
-            label="Gas O2 %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Gas O2"
+            unit="%"
             value={utilities.endO2}
             onChange={(val) => update({ endO2: val === undefined ? undefined : clampPercent(val) })}
           />
           <NumberInput
-            label="Gas He %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Gas He"
+            unit="%"
             value={utilities.endHe}
             onChange={(val) => update({ endHe: val === undefined ? undefined : clampPercent(val) })}
           />
           <NumberInput
-            label={`Depth (${settings.depthUnit})`}
-            min={0}
-            step={1}
+            label="Depth"
+            unit={settings.depthUnit}
             value={utilities.endDepth}
             onChange={(val) => update({ endDepth: val === undefined ? undefined : clampDepth(val) })}
           />
-        </div>
-        <div style={{ marginTop: "12px" }}>
+        </NumberRow>
+        <div className="utility-result">
           <div>END: {formatNumber(endResult, 1)} {settings.depthUnit}</div>
           <div className="table-note">Oxygen counted as narcotic: {settings.oxygenIsNarcotic ? "Yes" : "No"}</div>
         </div>
@@ -340,32 +327,27 @@ const UtilitiesTab = ({
       </AccordionItem>
 
       <AccordionItem title="Gas Density">
-        <div className="grid two">
+        <NumberRow label="Gas density">
           <NumberInput
-            label="Gas O2 %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Gas O2"
+            unit="%"
             value={utilities.densityO2}
             onChange={(val) => update({ densityO2: val === undefined ? undefined : clampPercent(val) })}
           />
           <NumberInput
-            label="Gas He %"
-            min={0}
-            max={100}
-            step={0.1}
+            label="Gas He"
+            unit="%"
             value={utilities.densityHe}
             onChange={(val) => update({ densityHe: val === undefined ? undefined : clampPercent(val) })}
           />
           <NumberInput
-            label={`Depth (${settings.depthUnit})`}
-            min={0}
-            step={1}
+            label="Depth"
+            unit={settings.depthUnit}
             value={utilities.densityDepth}
             onChange={(val) => update({ densityDepth: val === undefined ? undefined : clampDepth(val) })}
           />
-        </div>
-        <div style={{ marginTop: "12px" }}>
+        </NumberRow>
+        <div className="utility-result">
           <div>Density: {formatNumber(densityResult, 2)} g/L</div>
         </div>
         {trainingModeEnabled && (
@@ -381,11 +363,10 @@ const UtilitiesTab = ({
       </AccordionItem>
 
       <AccordionItem title="Tank Conversion">
-        <div className="grid two">
+        <div className="grid long-units" role="group" aria-label="Tank">
           <NumberInput
-            label="Tank Volume (cu ft)"
-            min={1}
-            step={1}
+            label="Tank Volume"
+            unit="cu ft"
             value={tankSizeCuFt}
             onChange={(val) => {
               const nextTankSize = val === undefined ? undefined : Math.max(1, val);
@@ -397,9 +378,8 @@ const UtilitiesTab = ({
             }}
           />
           <NumberInput
-            label="Tank Volume (free gas L)"
-            min={0}
-            step={1}
+            label="Tank Volume"
+            unit="free gas L"
             value={tankFreeGasLiters}
             onChange={(val) => {
               const nextCuFt = val === undefined ? undefined : Math.max(1, litersToCuFt(val));
@@ -411,9 +391,8 @@ const UtilitiesTab = ({
             }}
           />
           <NumberInput
-            label="Rated Pressure (PSI)"
-            min={1}
-            step={100}
+            label="Rated Pressure"
+            unit="PSI"
             value={tankRatedPressurePsi}
             onChange={(val) => {
               const nextRatedPressure = val === undefined ? undefined : Math.max(1, val);
@@ -424,32 +403,29 @@ const UtilitiesTab = ({
               });
             }}
           />
-          <div className="stat">
-            <div className="stat-label">PSI per cu ft</div>
-            <div className="stat-value">{formatNumber(tankPsiPerCuFt, 2)}</div>
-          </div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">PSI per cu ft</div>
+          <div className="stat-value">{formatNumber(tankPsiPerCuFt, 2)}</div>
         </div>
 
-        <div className="section-title" style={{ marginTop: "16px" }}>Fill Volume</div>
-        <div className="grid three">
+        <div className="section-title">Fill Volume</div>
+        <div className="grid long-units" role="group" aria-label="Fill volume">
           <NumberInput
-            label="Pressure (PSI)"
-            min={0}
-            step={10}
+            label="Pressure"
+            unit="PSI"
             value={tankConvertPressurePsi}
             onChange={updateTankPressureConversion}
           />
           <NumberInput
-            label="Volume (cu ft)"
-            min={0}
-            step={0.1}
+            label="Volume"
+            unit="cu ft"
             value={tankConvertCuFt}
             onChange={updateTankCuFtConversion}
           />
           <NumberInput
-            label="Volume (free gas L)"
-            min={0}
-            step={1}
+            label="Volume"
+            unit="free gas L"
             value={tankConvertLiters}
             onChange={updateTankLitersConversion}
           />
@@ -471,22 +447,16 @@ const UtilitiesTab = ({
       </AccordionItem>
 
       <UnitConverter />
-    </div>
+    </>
   );
 };
 
 const UnitConverter = (): JSX.Element => {
-  const depthId = useId();
-  const pressureId = useId();
   const [depthValue, setDepthValue] = useState<number | undefined>(10);
   const [depthUnit, setDepthUnit] = useState<"m" | "ft">("m");
 
   const [pressureValue, setPressureValue] = useState<number | undefined>(200);
   const [pressureUnit, setPressureUnit] = useState<"bar" | "psi">("bar");
-
-  const handleFocus = (event: FocusEvent<HTMLInputElement>): void => {
-    requestAnimationFrame(() => event.target.select());
-  };
 
   const convertedDepth = useMemo(() => {
     const val = depthValue ?? 0;
@@ -508,63 +478,39 @@ const UnitConverter = (): JSX.Element => {
     <section className="card">
       <h2>Unit Converter</h2>
       <div className="grid two">
-        <div className="field">
-          <label htmlFor={depthId}>Depth</label>
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <input
-              id={depthId}
-              type="number"
-              value={depthValue ?? ""}
-              onChange={(e) => {
-                const val = e.target.value;
-                setDepthValue(val === "" ? undefined : clampDepth(Number(val)));
-              }}
-              onFocus={handleFocus}
-              style={{ flex: 1 }}
-            />
-            <select
-              aria-label="Depth unit"
-              value={depthUnit}
-              onChange={(e) => setDepthUnit(e.target.value as "m" | "ft")}
-              style={{ width: "auto" }}
-            >
-              <option value="m">m</option>
-              <option value="ft">ft</option>
-            </select>
-          </div>
-          <div>= {formatNumber(convertedDepth.value, 1)} {convertedDepth.unit}</div>
+        <div className="unit-converter">
+          <NumberInput
+            label="Depth"
+            unit={depthUnit}
+            value={depthValue}
+            onChange={(val) => setDepthValue(val === undefined ? undefined : clampDepth(val))}
+          />
+          <SelectField
+            label="Depth unit"
+            value={depthUnit}
+            options={[{ value: "m", label: "m" }, { value: "ft", label: "ft" }]}
+            onChange={(value) => setDepthUnit(value === "m" ? "m" : "ft")}
+          />
+          <div className="unit-converter-result">= {formatNumber(convertedDepth.value, 1)} {convertedDepth.unit}</div>
         </div>
-        <div className="field">
-          <label htmlFor={pressureId}>Pressure</label>
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <input
-              id={pressureId}
-              type="number"
-              value={pressureValue ?? ""}
-              onChange={(e) => {
-                const val = e.target.value;
-                setPressureValue(val === "" ? undefined : clampPressure(Number(val)));
-              }}
-              onFocus={handleFocus}
-              style={{ flex: 1 }}
-            />
-            <select
-              aria-label="Pressure unit"
-              value={pressureUnit}
-              onChange={(e) => setPressureUnit(e.target.value as "bar" | "psi")}
-              style={{ width: "auto" }}
-            >
-              <option value="bar">bar</option>
-              <option value="psi">psi</option>
-            </select>
-          </div>
-          <div>= {formatNumber(convertedPressure.value, 0)} {convertedPressure.unit}</div>
+        <div className="unit-converter">
+          <NumberInput
+            label="Pressure"
+            unit={pressureUnit}
+            value={pressureValue}
+            onChange={(val) => setPressureValue(val === undefined ? undefined : clampPressure(val))}
+          />
+          <SelectField
+            label="Pressure unit"
+            value={pressureUnit}
+            options={[{ value: "bar", label: "bar" }, { value: "psi", label: "psi" }]}
+            onChange={(value) => setPressureUnit(value === "bar" ? "bar" : "psi")}
+          />
+          <div className="unit-converter-result">= {formatNumber(convertedPressure.value, 0)} {convertedPressure.unit}</div>
         </div>
       </div>
     </section>
   );
 };
-
-
 
 export default UtilitiesTab;

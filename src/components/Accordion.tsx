@@ -1,4 +1,5 @@
 import { type JSX, type ReactNode, useState, useId } from "react";
+import { ChevronRightIcon } from "barefoot-design";
 
 type AccordionItemProps = {
     title: string;
@@ -38,9 +39,7 @@ export const AccordionItem = ({
                 aria-controls={contentId}
             >
                 <h2>{title}</h2>
-                <span className={`accordion-icon ${isExpanded ? "open" : ""}`} aria-hidden="true">
-                    {isExpanded ? "−" : "+"}
-                </span>
+                <ChevronRightIcon className={`bf-icon accordion-icon ${isExpanded ? "open" : ""}`} />
             </button>
             <div
                 id={contentId}

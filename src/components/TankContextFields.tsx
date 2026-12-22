@@ -1,4 +1,5 @@
 import type { JSX } from "react";
+import { NumberRow } from "barefoot-design";
 import { NumberInput } from "./NumberInput";
 
 type TankContextFieldsProps = {
@@ -16,22 +17,20 @@ const TankContextFields = ({
   defaultTankRatedPressurePsi = 3000,
   onChange
 }: TankContextFieldsProps): JSX.Element => (
-  <div className="grid two">
+  <NumberRow label="Tank">
     <NumberInput
-      label="Tank Volume (cu ft)"
-      min={1}
-      step={1}
+      label="Tank Volume"
+      unit="cu ft"
       value={tankSizeCuFt ?? defaultTankSizeCuFt}
       onChange={(val) => onChange({ tankSizeCuFt: val === undefined ? undefined : Math.max(1, val) })}
     />
     <NumberInput
-      label="Rated Pressure (PSI)"
-      min={1}
-      step={100}
+      label="Rated Pressure"
+      unit="PSI"
       value={tankRatedPressurePsi ?? defaultTankRatedPressurePsi}
       onChange={(val) => onChange({ tankRatedPressurePsi: val === undefined ? undefined : Math.max(1, val) })}
     />
-  </div>
+  </NumberRow>
 );
 
 export default TankContextFields;

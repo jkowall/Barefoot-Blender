@@ -1,41 +1,25 @@
-import type { JSX, ReactNode } from "react";
+import type { JSX } from "react";
+import { Callout } from "barefoot-design";
 
 // "error" is only for a blend that can't be made. Everything else that needs a look is a "caution".
 export type NoticeTone = "error" | "caution";
 
 type NoticeProps = {
   tone: NoticeTone;
-  children: ReactNode;
+  /** Goes above the message. An error always has one. */
+  title?: string;
+  /** Has a screen reader read it out when it appears, for a message that answers a button press. */
+  announce?: boolean;
+  children: string;
 };
 
-// Each tone has its own shape and spoken word, so it never depends on color alone.
-const TONES: Record<NoticeTone, { word: string; outline: string; mark: string; dotY: number }> = {
-  error: { word: "Error", outline: "M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z", mark: "M12 7.5v5.5", dotY: 16.25 },
-  caution: { word: "Caution", outline: "M12 3.5 21.5 20h-19z", mark: "M12 10v4.5", dotY: 17.25 }
-};
-
-export const Notice = ({ tone, children }: NoticeProps): JSX.Element => {
-  const { word, outline, mark, dotY } = TONES[tone];
+export const Notice = ({ tone, title, announce = false, children }: NoticeProps): JSX.Element => {
+  const heading = title ?? (tone === "error" ? "This blend can't be made" : undefined);
   return (
-    <div className={`notice notice-${tone}`}>
-      <svg
-        className="notice-icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d={outline} />
-        <path d={mark} />
-        <circle cx="12" cy={dotY} r="1" fill="currentColor" stroke="none" />
-      </svg>
-      <span>
-        <span className="visually-hidden">{word}: </span>
-        {children}
-      </span>
+    <div className="notice">
+      <Callout tone={tone === "error" ? "alert" : "caution"} title={heading ?? children} announce={announce}>
+        {heading === undefined ? undefined : children}
+      </Callout>
     </div>
   );
 };
