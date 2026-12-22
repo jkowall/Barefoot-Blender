@@ -1,5 +1,5 @@
 import { memo, useMemo, type JSX } from "react";
-import { Button, ChevronRightIcon, DeleteIcon, NumberRow, SelectField, Toggle } from "barefoot-design";
+import { Button, ChevronDownIcon, ChevronUpIcon, DeleteIcon, NumberRow, SelectField, Toggle } from "barefoot-design";
 import type { GasSourceInput } from "../state/session";
 import type { PressureUnit } from "../state/settings";
 import { type GasSelection, clampPercent } from "../utils/calculations";
@@ -70,7 +70,7 @@ export const GasSourceRow = memo(({
           {showMoveControls && (
             <>
               <Button
-                icon={<ChevronRightIcon className="bf-icon icon-up" />}
+                icon={<ChevronUpIcon />}
                 onClick={() => onMove?.(index, -1)}
                 disabled={!canMoveUp}
                 title="Fill this gas earlier"
@@ -79,7 +79,7 @@ export const GasSourceRow = memo(({
                 Up
               </Button>
               <Button
-                icon={<ChevronRightIcon className="bf-icon icon-down" />}
+                icon={<ChevronDownIcon />}
                 onClick={() => onMove?.(index, 1)}
                 disabled={!canMoveDown}
                 title="Fill this gas later"

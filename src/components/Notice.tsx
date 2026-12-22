@@ -17,8 +17,8 @@ export const Notice = ({ tone, title, announce = false, children }: NoticeProps)
   const heading = title ?? (tone === "error" ? "This blend can't be made" : undefined);
   return (
     <div className="notice">
-      <Callout tone={tone === "error" ? "alert" : "caution"} title={heading ?? children} announce={announce}>
-        {heading === undefined ? undefined : children}
+      <Callout tone={tone === "error" ? "alert" : "caution"} title={heading} announce={announce}>
+        {children}
       </Callout>
     </div>
   );

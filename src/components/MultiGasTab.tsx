@@ -1102,16 +1102,17 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
                                 <span>
                                   {index + 1}. Add {step.gasName}: <strong>{formatPressure(step.stopPressurePsi, settings.pressureUnit, 1)}</strong>
                                 </span>
-                                <NumberInput
-                                  className="stage-temperature-field"
-                                  label="Stage Temp"
-                                  unit={temperatureLabel}
-                                  signed
-                                  value={stageTemperatureDisplay(step.sourceId, step.temperatureF)}
-                                  onChange={(val) => updateStageTemperature(step.sourceId, val)}
-                                  onBlur={() => endStageTemperatureEdit(step.sourceId)}
-                                  selectOnEnter
-                                />
+                                <div className="stage-temperature-field">
+                                  <NumberInput
+                                    label="Stage Temp"
+                                    unit={temperatureLabel}
+                                    signed
+                                    value={stageTemperatureDisplay(step.sourceId, step.temperatureF)}
+                                    onChange={(val) => updateStageTemperature(step.sourceId, val)}
+                                    onBlur={() => endStageTemperatureEdit(step.sourceId)}
+                                    selectOnEnter
+                                  />
+                                </div>
                               </div>
                               <div className="real-gas-step-detail">
                                 {formatSignedPressure(step.pressureChangePsi, settings.pressureUnit, 1)}, Z {formatNumber(step.z, 4)}, {formatRealGasVolume(step.volumeCuFt)}

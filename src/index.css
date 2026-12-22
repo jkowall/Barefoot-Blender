@@ -1,6 +1,11 @@
 /* Blender's own layout. Colors, type, spacing and controls come from barefoot-design: use its --bf-* tokens
    here and never a raw color, so both themes work. */
 
+/* The column's edge, for the menu panel, which adds the shared page padding inside it. */
+:root {
+  --bf-page-max: calc(960px + 2 * var(--bf-content-pad));
+}
+
 #root {
   min-height: 100vh;
   min-height: 100dvh;
@@ -58,6 +63,8 @@
   align-items: center;
   flex: none;
   gap: var(--bf-space-2);
+  /* The round button's target is wider than its disc, which ends at the column's edge. */
+  margin-right: -4px;
 }
 
 .app-actions .bf-button {
@@ -228,16 +235,6 @@
   width: 20px;
   height: 20px;
   color: var(--bf-text-muted);
-  transform: rotate(90deg);
-}
-
-.accordion-icon.open,
-.icon-up {
-  transform: rotate(-90deg);
-}
-
-.icon-down {
-  transform: rotate(90deg);
 }
 
 .accordion-content {
@@ -288,21 +285,6 @@
 .grid.three {
   grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: var(--bf-space-2);
-}
-
-/* NumberInput wraps the shared field, so it takes over the field's place in a row. */
-.number-input {
-  min-width: 0;
-}
-
-.number-input > .bf-field {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.number-input input::placeholder {
-  color: var(--bf-text-faint);
-  font-size: var(--bf-text-md);
-  font-weight: 400;
 }
 
 /* Results: neutral text, however good they are. */
@@ -660,7 +642,7 @@
   gap: var(--bf-space-4);
 }
 
-.bug-report-preview {
+.bug-report-form textarea[readonly] {
   font-size: var(--bf-text-sm);
 }
 
@@ -887,13 +869,7 @@
   margin-bottom: var(--bf-space-2);
 }
 
-/* Fields in a row stay the same height when one label wraps. */
-.bf-number-row .bf-field {
-  height: 100%;
-  align-content: stretch;
-}
-
-/* Long units ("free gas L") need the full width of a phone, or they cover the number. */
+/* Fields whose unit ("free gas L") and unrounded number are both long get a phone's full width, so the number isn't cut off. */
 .grid.long-units {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
