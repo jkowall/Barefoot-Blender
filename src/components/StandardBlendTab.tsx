@@ -1223,15 +1223,16 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
                                   : "needs valid temp"}
                               </strong>
                             </span>
-                            <NumberInput
-                              className="stage-temperature-field"
-                              label={`${stepLabel(row.kind)} Temp`}
-                              unit={temperatureLabel}
-                              signed
-                              value={stageTemperatureDisplay(row.kind)}
-                              onChange={(val) => updateStageTemperatureField(row.kind, val)}
-                              selectOnEnter
-                            />
+                            <div className="stage-temperature-field">
+                              <NumberInput
+                                label={`${stepLabel(row.kind)} Temp`}
+                                unit={temperatureLabel}
+                                signed
+                                value={stageTemperatureDisplay(row.kind)}
+                                onChange={(val) => updateStageTemperatureField(row.kind, val)}
+                                selectOnEnter
+                              />
+                            </div>
                           </div>
                           <div className="real-gas-step-detail">
                             {step
