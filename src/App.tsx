@@ -68,6 +68,12 @@ const getInitialSubscriptionStatus = (): SubscriptionStatus => {
 
 const App = (): JSX.Element => {
   const [activeTab, setActiveTab] = useState<AppTab>("standard");
+
+  // The bar stays on screen, so without this a tab could open halfway down with no header.
+  const openTab = (key: string): void => {
+    setActiveTab(key as AppTab);
+    window.scrollTo(0, 0);
+  };
   const [settingsOpen, setSettingsOpen] = useState<"start" | "name" | null>(null);
   const [accountOpen, setAccountOpen] = useState(() => __ACCOUNTS__ && peekAccountOutcome() !== undefined);
   // Counts returns from a sign-in in the iOS and Android apps: each one reopens the dialog afresh.
@@ -168,7 +174,7 @@ const App = (): JSX.Element => {
             </div>
           </header>
 
-          <NavBar items={NAV_ITEMS} active={activeTab} onNavigate={(key) => setActiveTab(key as AppTab)} />
+          <NavBar items={NAV_ITEMS} active={activeTab} onNavigate={openTab} />
 
           <main className="content">
             {__SYNC__ && <OfferedSettings />}
