@@ -199,8 +199,9 @@ describe("settings that began to sync later", () => {
           Object.entries(values).map(([id, value]) => ({ kind: "setting", id, value })),
           Date.now() + seq
         );
-        const changes = records.nextBatch(other, other.pairing!).changes.filter(({ id }) => id in values).map((change, index) => ({ ...change, seq: seq * 10 + index, deviceId: "other" }));
-        return records.applyPage(paired, { ...records.nextBatch(paired, paired.pairing!), changes: [] }, { accepted: 0, cursor: seq * 10 + 9, more: false, changes }, Date.now());
+        const sent = records.nextBatch(other, other.pairing!);
+        const changes = sent.changes.filter(({ id }) => id in values).map((change, index) => ({ ...change, seq: seq * 10 + index, deviceId: "other" }));
+        return records.applyPage(paired, { ...records.nextBatch(paired, paired.pairing!), changes: [] }, { accepted: 0, cursor: seq * 10 + 9, more: false, changes, shared: sent.shared }, Date.now());
       });
     from({ name: "Ben", appearance: "device", trainingModeEnabled: false }, 1);
     expect(await nameOf()).toBe("Ben");
@@ -387,8 +388,8 @@ describe("a change from another device", () => {
     arrive((set) => {
       const paired = records.pair(set, "me", "p");
       const other = records.change(records.pair(records.recordsFrom({}, [], "other", 0), "me", "q"), [{ kind: "setting", id: "pressureUnit", value: "psi" }], Date.now());
-      const [change] = records.nextBatch(other, other.pairing!).changes.filter(({ id }) => id === "pressureUnit");
-      const page = { accepted: 0, cursor: 1, more: false, changes: [{ ...change, seq: 1, deviceId: "other" }] };
+      const { shared } = records.nextBatch(other, other.pairing!);
+      const page = { accepted: 0, cursor: 1, more: false, changes: [], shared };
       return records.applyPage(paired, { ...records.nextBatch(paired, paired.pairing!), changes: [] }, page, Date.now());
     });
     expect(settings.getState().pressureUnit).toBe("psi");

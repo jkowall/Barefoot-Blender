@@ -123,7 +123,7 @@ describe("one sync", () => {
 
   test("sends a full account only deletions, tries the rest once they made room, and still takes what is there", async () => {
     const answer = (status: number, body: unknown) => createSyncCall({ fetch: async () => Response.json(body, { status }) });
-    const batch = { pairing: "p", accountId: "me", deviceId: "d", cursor: 0, changes: [] };
+    const batch = { pairing: "p", accountId: "me", deviceId: "d", cursor: 0, changes: [], shared: [] };
     expect(await answer(507, { error: "storage-full" })(batch)).toEqual({ kind: "full" });
 
     const store = open();
@@ -186,7 +186,7 @@ describe("one sync", () => {
 });
 
 describe("a call", () => {
-  const batch = { pairing: "p", accountId: "me", deviceId: "d", cursor: 5, changes: [] };
+  const batch = { pairing: "p", accountId: "me", deviceId: "d", cursor: 5, changes: [], shared: [] };
   const answering = (body: unknown, status = 200) => createSyncCall({ fetch: async () => Response.json(body, { status }) })(batch);
 
   test("takes no answer that is not a page for it", async () => {
@@ -196,7 +196,8 @@ describe("a call", () => {
       { accepted: 1, cursor: 5, more: false, changes: [] },
       { accepted: 0, cursor: 4, more: false, changes: [] },
       { accepted: 0, cursor: 5, more: true, changes: [] },
-      { accepted: 0, cursor: 5, more: false, changes: [{ kind: "gas" }] }
+      { accepted: 0, cursor: 5, more: false, changes: [{ kind: "gas" }] },
+      { accepted: 0, cursor: 5, more: false, changes: [], shared: [{ name: "theme" }] }
     ]) {
       expect((await answering(body)).kind).toBe("server");
     }

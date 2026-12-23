@@ -18,6 +18,8 @@ type SettingRule = {
   valid: (value: unknown) => boolean;
   read: (settings: Settings) => unknown;
   patch: (value: never) => Settings;
+  /** Its name among the settings all Barefoot apps share. It then syncs as one of those and not as a record of Blender's. */
+  shared?: string;
   /** It gives no number on screen its meaning, so another device's change is used without a notice. */
   immediate?: true;
 };
@@ -65,9 +67,9 @@ const amount = (
 
 /** Every setting syncs, each merged on its own. */
 export const SETTINGS: Readonly<Record<string, SettingRule>> = {
-  pressureUnit: choice("pressureUnit", "Pressure unit", "psi", ["psi", "bar"]),
-  depthUnit: choice("depthUnit", "Depth unit", "ft", ["ft", "m"]),
-  temperatureUnit: choice("temperatureUnit", "Temperature unit", "f", ["f", "c"]),
+  pressureUnit: { ...choice("pressureUnit", "Pressure unit", "psi", ["psi", "bar"]), shared: "units.pressure" },
+  depthUnit: { ...choice("depthUnit", "Depth unit", "ft", ["ft", "m"]), shared: "units.depth" },
+  temperatureUnit: { ...choice("temperatureUnit", "Temperature unit", "f", ["f", "c"]), shared: "units.temperature" },
   gasModel: choice("gasModel", "Gas model", "gerg2008", ["ideal", "gerg2008"]),
   defaultMaxPPO2: amount("defaultMaxPPO2", "Max PPO2", 1.4),
   defaultContingencyPPO2: amount("defaultContingencyPPO2", "Contingency PPO2", 1.6),
@@ -92,11 +94,16 @@ export const SETTINGS: Readonly<Record<string, SettingRule>> = {
     valid: (value) => isText(value) && value.length <= PROFILE_NAME_MAX_LENGTH,
     read: (settings) => settings.name,
     patch: (value: string) => ({ name: value }),
+    shared: "name",
     immediate: true
   },
-  appearance: { ...choice("appearance", "Appearance", "dark", ["dark", "sunlight", "device"]), immediate: true },
+  appearance: { ...choice("appearance", "Appearance", "dark", ["dark", "sunlight", "device"]), shared: "theme", immediate: true },
   trainingModeEnabled: { ...yesOrNo("trainingModeEnabled", "Training mode"), immediate: true }
 };
+
+/** A value as the apps share it: they have no empty name, only a cleared one. */
+export const toShared = (value: unknown): string | null => (typeof value === "string" ? value.trim() : "") || null;
+export const fromShared = (id: string, value: unknown): unknown => (id === "name" && value === null ? "" : value);
 
 export const patchFor = (id: string, value: unknown): Settings => SETTINGS[id]?.patch(value as never) ?? {};
 

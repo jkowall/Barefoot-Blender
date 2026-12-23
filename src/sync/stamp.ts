@@ -29,5 +29,8 @@ export const nextStamp = (last: string | undefined, now: number, deviceId: strin
   return counter > 0xffff ? formatStamp(Math.min(MAX_MS, ms + 1), 0, deviceId) : formatStamp(ms, counter, deviceId);
 };
 
+/** The time in a stamp for something nobody kept the time of. */
+export const LEGACY_MS = 1;
+
 /** For what was saved before stamps existed. Any later change is newer than it, on any device. */
-export const legacyStamp = (order: number, deviceId: string): string => formatStamp(1, order, deviceId);
+export const legacyStamp = (order: number, deviceId: string): string => formatStamp(LEGACY_MS, order, deviceId);

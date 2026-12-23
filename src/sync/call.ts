@@ -4,7 +4,7 @@
  */
 import type { FetchLike } from "../auth/client";
 import type { Batch, UnsentReason } from "./records";
-import { ACCOUNT_HEADER, type PulledChange, type SyncPage, type SyncRequest, type VersionKey } from "./transport";
+import { ACCOUNT_HEADER, type PulledChange, type SharedSetting, type SyncPage, type SyncRequest, type VersionKey } from "./transport";
 
 export type CallResult =
   | { kind: "page"; page: SyncPage }
@@ -29,6 +29,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isKey = (value: unknown): value is VersionKey =>
   isRecord(value) && [value.kind, value.id, value.hlc].every((part) => typeof part === "string");
 
+const isShared = (value: unknown): value is SharedSetting =>
+  isRecord(value) && typeof value.name === "string" && "value" in value && Number.isSafeInteger(value.changedAt);
+
 const isChange = (value: unknown): value is PulledChange =>
   isRecord(value) &&
   isKey(value) &&
@@ -41,11 +44,12 @@ const isChange = (value: unknown): value is PulledChange =>
 const pageFrom = (body: unknown, batch: Batch): SyncPage | undefined => {
   if (!isRecord(body) || body.accepted !== batch.changes.length || typeof body.more !== "boolean") return undefined;
   if (!Array.isArray(body.changes) || !body.changes.every(isChange)) return undefined;
-  const { cursor } = body;
+  const { cursor, shared } = body;
+  if (shared !== undefined && !(Array.isArray(shared) && shared.every(isShared))) return undefined;
   if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < batch.cursor) return undefined;
   // One that says more is to come and moves nowhere would be asked for forever.
   if (body.more && cursor === batch.cursor) return undefined;
-  return { accepted: batch.changes.length, cursor, more: body.more, changes: body.changes };
+  return { accepted: batch.changes.length, cursor, more: body.more, changes: body.changes, shared };
 };
 
 const resultFrom = (status: number, body: unknown, batch: Batch): CallResult => {
@@ -79,6 +83,7 @@ export const createSyncCall = (options: CallOptions = {}): SyncCall => {
     // The apps' own networking takes no abort signal, so the wait is ended here too.
     const givenUp = new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(new Error("timeout"))));
     const { deviceId, cursor, changes } = batch;
+    const shared = batch.shared.map(({ name, value, changedAt }) => ({ name, value, changedAt }));
     const whole = async (): Promise<CallResult> => {
       const response = await fetchImpl(`${options.base ?? "/api"}/sync`, {
         method: "POST",
@@ -86,7 +91,7 @@ export const createSyncCall = (options: CallOptions = {}): SyncCall => {
         cache: "no-store",
         redirect: "error",
         headers: { accept: "application/json", "content-type": "application/json", [ACCOUNT_HEADER]: batch.accountId },
-        body: JSON.stringify({ deviceId, cursor, changes } satisfies SyncRequest),
+        body: JSON.stringify({ deviceId, cursor, changes, shared } satisfies SyncRequest),
         signal: controller.signal
       });
       const text = await response.text();

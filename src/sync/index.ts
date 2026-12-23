@@ -21,6 +21,8 @@ import {
   finishTyping,
   gasesOf,
   historyOf,
+  isAppearanceHere,
+  keepAppearanceHere,
   recordsFrom,
   retryHeld,
   settingBefore,
@@ -108,6 +110,7 @@ const viewOf = (set: RecordSet, isSaved: boolean): Omit<SyncView, "running" | "o
       unsent === undefined ? [] : [{ kind: key.slice(0, key.indexOf("/")), name: nameOf(set, key), reason: unsent }]
     ),
     isSaved,
+    isAppearanceHere: isAppearanceHere(set),
     changedElsewhere: Object.entries(SETTINGS)
       .filter(([id]) => canonical(settingBefore(set, id)) !== canonical(settingValue(set, id)))
       .map(([id, { label }]) => ({ id, label, from: describe(settingBefore(set, id), unit), to: describe(settingValue(set, id), unit) }))
@@ -229,6 +232,11 @@ export const startSync = (): void => {
     begin: (accountId) => void service.begin(accountId),
     now: () => void service.now(),
     settingsSeen: () => records.update(settingsSeen),
+    keepAppearanceHere: (here) => {
+      records.update((set) => keepAppearanceHere(set, here, Date.now()));
+      // The account's appearance comes with the next answer.
+      if (!here) void service.now();
+    },
     setEditing: (next) => {
       if (editing === next) return;
       editing = next;
