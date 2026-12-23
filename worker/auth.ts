@@ -119,6 +119,11 @@ function logFailure(cause: unknown): void {
   console.error("sign-in error", cause instanceof Error ? cause.message : "unknown");
 }
 
+/** Why an identity was refused, as this Worker's own short reason: no code, state, token, or subject. */
+function logRefusal(provider: ProviderName, reason: string): void {
+  console.error("sign-in refused", provider, reason);
+}
+
 /**
  * Answers a navigation, whatever happens. Everything that can throw here comes before the account is
  * touched (`finishSafely` holds the rest), so nothing was changed.
@@ -328,7 +333,10 @@ async function googleCallback(request: Request, env: Env, deps: Deps): Promise<R
   const code = query.get("code");
   if (code === null) return endCallback(env, state, query.get("error") === "access_denied" ? "cancelled" : "failed");
   const result = await googleIdentity(env, code, transaction.code_verifier, transaction.nonce, deps.fetch, now);
-  if (!result.ok) return endCallback(env, state, "failed");
+  if (!result.ok) {
+    logRefusal("google", result.reason);
+    return endCallback(env, state, "failed");
+  }
   return settle(env, "google", result.subject, transaction, now);
 }
 
@@ -349,7 +357,10 @@ async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Re
     if (typeof transaction === "string") return endCallback(env, state, transaction);
     if (field("error") !== "") return endCallback(env, state, field("error") === "user_cancelled_authorize" ? "cancelled" : "failed");
     const result = await appleIdentity(env, field("id_token"), transaction.nonce, deps.fetch, now);
-    if (!result.ok) return endCallback(env, state, "failed");
+    if (!result.ok) {
+      logRefusal("apple", result.reason);
+      return endCallback(env, state, "failed");
+    }
     return settle(env, "apple", result.subject, transaction, now);
   });
 }
