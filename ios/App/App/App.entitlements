@@ -5,6 +5,7 @@
     <key>com.apple.developer.associated-domains</key>
     <array>
       <string>applinks:link.trimix-blender.com</string>
+      <string>webcredentials:link.trimix-blender.com</string>
     </array>
   </dict>
 </plist>

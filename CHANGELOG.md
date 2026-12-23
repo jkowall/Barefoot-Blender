@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- **Sign-In on iPhone**: Signing in now returns to the app. In the 1.4.0 test build it ended on "Barefoot Blender did not open".
 - **iPhone Keyboard on the Calculator Pages**: With the keyboard open, headings and rows no longer stay under the clock at the top of the screen. The strip behind the clock now stays in place when the keyboard slides the page up.
 - **Unfinished Sign-Ins from the Apps**: The server now forgets a sign-in that was started in the iOS or Android app and never finished within about half an hour. Before, it could stay until the next sign-in from an app.
 

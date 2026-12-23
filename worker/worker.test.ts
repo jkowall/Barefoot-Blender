@@ -1227,7 +1227,7 @@ describe("the address that opens the apps", () => {
     const { host } = new URL(origin);
     expect(host).not.toBe(new URL(value("APP_ORIGIN")!).host);
     expect(read("src/auth/native.ts")).toContain(`"${origin}/return?"`);
-    expect(read("ios/App/App/App.entitlements")).toContain(`<string>applinks:${host}</string>`);
+    for (const service of ["applinks", "webcredentials"]) expect(read("ios/App/App/App.entitlements")).toContain(`<string>${service}:${host}</string>`);
     expect(read("android/app/src/main/AndroidManifest.xml")).toContain(`<data android:scheme="https" android:host="${host}" android:path="/return" />`);
     const project = read("ios/App/App.xcodeproj/project.pbxproj");
     const setting = (name: string): string | undefined => new RegExp(`\\b${name} = (.*);`).exec(project)?.[1];

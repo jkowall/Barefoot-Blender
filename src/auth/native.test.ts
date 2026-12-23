@@ -5,11 +5,22 @@ const plugins = vi.hoisted(() => ({
   set: vi.fn<(options: { key: string; value: string }) => Promise<{ value: boolean }>>(),
   get: vi.fn<(options: { key: string }) => Promise<{ value: string }>>(),
   open: vi.fn<(options: { url: string }) => Promise<void>>(),
+  signIn: vi.fn<(options: { url: string; returnHost: string; returnPath: string }) => Promise<void>>(),
+  platform: vi.fn<() => string>(),
   request: vi.fn<(options: { url: string; headers: Record<string, string>; data?: unknown }) => Promise<{ status: number; data: unknown }>>()
 }));
-vi.mock("@capacitor/browser", () => ({ Browser: { open: plugins.open } }));
-vi.mock("@capacitor/app", () => ({ App: {} }));
-vi.mock("@capacitor/core", () => ({ CapacitorHttp: { request: plugins.request } }));
+const listeners = vi.hoisted(() => new Map<string, (event: { url: string }) => void>());
+const addListener = vi.hoisted(() => async (event: string, listener: (event: { url: string }) => void) => {
+  listeners.set(event, listener);
+  return { remove: async () => void listeners.delete(event) };
+});
+vi.mock("@capacitor/browser", () => ({ Browser: { open: plugins.open, close: async () => undefined, addListener } }));
+vi.mock("@capacitor/app", () => ({ App: { addListener } }));
+vi.mock("@capacitor/core", () => ({
+  Capacitor: { getPlatform: plugins.platform },
+  CapacitorHttp: { request: plugins.request },
+  registerPlugin: () => ({ open: plugins.signIn, addListener })
+}));
 
 vi.mock("capacitor-secure-storage-plugin", () => ({
   SecureStoragePlugin: {
@@ -24,7 +35,7 @@ vi.mock("capacitor-secure-storage-plugin", () => ({
 
 import { base64UrlEncode } from "../../worker/encoding";
 import { createAccountClient } from "./client";
-import { finishNativeSignIn, nativeClientOptions, startNativeSignIn } from "./native";
+import { finishNativeSignIn, listenForNativeReturn, nativeClientOptions, startNativeSignIn } from "./native";
 
 const RETURN = "https://link.trimix-blender.com/return?";
 const token = (): string | undefined => stored.get("barefoot-blender-account-token");
@@ -49,7 +60,10 @@ beforeEach(() => {
     if (value === undefined) throw new Error("Item with given key does not exist");
     return { value };
   });
+  listeners.clear();
+  plugins.platform.mockReset().mockReturnValue("android");
   plugins.open.mockReset().mockResolvedValue();
+  plugins.signIn.mockReset().mockResolvedValue();
   plugins.request.mockReset().mockResolvedValue({ status: 200, data: { outcome: "signed-in", token: "T1" } });
 });
 
@@ -65,6 +79,25 @@ describe("sign-in in the iOS and Android apps", () => {
     expect(opened.searchParams.get("native")).toBe(base64UrlEncode(new Uint8Array(digest)));
     expect(opened.href).not.toContain(sent.secret);
     expect(token()).toBe("T1");
+  });
+
+  it("uses Apple's sign-in window on iOS, because a link in the in-app browser there never opens the app", async () => {
+    plugins.platform.mockReturnValue("ios");
+    const outcomes: unknown[] = [];
+    const stop = listenForNativeReturn((outcome) => outcomes.push(outcome));
+    expect([...listeners.keys()].sort()).toEqual(["appUrlOpen", "closed"]);
+    await startNativeSignIn("apple");
+    expect(plugins.open).not.toHaveBeenCalled();
+    expect(plugins.signIn.mock.calls[0][0]).toMatchObject({ returnHost: "link.trimix-blender.com", returnPath: "/return" });
+    listeners.get("closed")!({ url: "" });
+    await vi.waitFor(() => expect(outcomes).toEqual([undefined]));
+    // Closed or not, the return still finishes it.
+    listeners.get("appUrlOpen")!({ url: `${RETURN}code=C` });
+    await vi.waitFor(() => expect(outcomes).toEqual([undefined, "signed-in"]));
+    listeners.get("closed")!({ url: "" });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(outcomes).toHaveLength(2);
+    stop();
   });
 
   it("ignores an address it did not ask for, and uses each sign-in once", async () => {
