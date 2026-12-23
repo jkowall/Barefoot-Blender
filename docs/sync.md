@@ -24,7 +24,7 @@ These stay on the device: the name, appearance, training mode, the safety acknow
 5. **History shows the 30 newest entries from all devices** and keeps 200, so removing one shows the next. One that falls off the end is not a deletion and is never sent as one. "Clear history" is, and it also deletes the entries that are not shown.
 6. **A pull never changes what the numbers on screen mean.**
    - A gas in use that another device changes or deletes stays selected with its old mix (`src/utils/keptGas.ts`).
-   - Changed settings wait in a notice until the person takes them. Pressure and depth inputs are stored in the display unit, so a unit that changed by itself would turn 3000 PSI into 3000 bar. Taking a unit converts them (`src/sync/units.ts`). A unit changed by hand in Settings converts nothing, as before.
+   - Changed settings wait in a notice until the person takes them. Pressure and depth inputs are stored in the display unit, so a unit that changed by itself would turn 3000 PSI into 3000 bar. Taking a unit converts them (`src/state/units.ts`), and so does changing one by hand in Settings.
    - Nothing is sent or applied while Settings is open, because a value may be half typed. A record changed there is marked `typing` until Settings closes, so another tab does not send it either.
 7. **What can't be used is held, counted, and shown:** a value that fails its check, one from a newer version, or one dated more than a day ahead. Held records are tried again at each start and sync.
 
@@ -61,7 +61,7 @@ A device syncs at start, 5 seconds after a change, when it returns to view or on
 | `src/sync/store.ts` | The one key, and two tabs |
 | `src/sync/call.ts`, `run.ts`, `service.ts` | One call, one sync, and when to sync |
 | `src/sync/index.ts` | Joins the records to the settings and session stores |
-| `src/sync/units.ts` | Converts the entered numbers to a new unit |
+| `src/state/units.ts` | Converts the entered numbers to a new unit |
 | `src/sync/words.ts` | All of its wording |
 
 ## Adding a Setting
