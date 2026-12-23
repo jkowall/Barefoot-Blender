@@ -158,7 +158,9 @@ npm run mobile:android
 9. Add screenshots, privacy details, support URL, privacy URL, subscription terms, and review notes. For subscription apps, include `Terms of Use (EULA): https://trimix-blender.com/terms/` in the App Description or App Store Connect EULA field and repeat the link in App Review Notes.
 10. Submit to TestFlight first, then submit the same build for App Review after sign-off.
 
-Review notes should state that the app is a calculator for trained divers and fill station operators, no login is required, and the subscription is validated through RevenueCat/StoreKit.
+Review notes should state that the app is a calculator for trained divers and fill station operators, no login is required, and the subscription is validated through RevenueCat/StoreKit. They should also say how to try the optional account with Sign in with Apple, and where to delete it.
+
+Screenshots for the listing are in `store-assets/app-store/`. Take new ones when the look changes.
 
 ## Android Signing And Upload
 
