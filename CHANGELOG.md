@@ -6,6 +6,17 @@
 
 - **Metric Tanks**: With pressure in bar, tanks are entered by water volume in liters and rated pressure in bar, such as 12 L at 232 bar, in Settings, the calculators, and Tank Conversion. Changing the rated pressure keeps the water volume. PSI mode is unchanged, and saved and synced tanks stay the same in either unit.
 
+## [1.4.0] - 2026-12-22
+
+### Added
+
+- **Account and Sync (iOS and Android)**: The apps now have the same optional account and sync as the website. Sign-in opens in the phone's browser and comes back to the app. The sign-in is kept in the phone's encrypted storage and stays on that phone.
+
+### Changed
+
+- **Deleting an Account**: After deleting an account that used Apple, the message says how to remove the sign-in from your Apple Account too.
+- **Dialogs and the iPhone Keyboard**: Keeping dialogs above the keyboard now comes from the shared design package.
+
 ## [1.3.0] - 2026-12-22
 
 The website gets this version first. The iOS and Android apps follow in their next store release.

@@ -4,7 +4,6 @@ import { Capacitor } from "@capacitor/core";
 import "barefoot-design/styles.css";
 import App from "./App";
 import { startAppearance } from "./utils/appearance";
-import { startKeyboardInset } from "./utils/keyboardInset";
 import { logger } from "./utils/logger";
 import "./index.css";
 
@@ -15,7 +14,6 @@ if (!root) {
 }
 
 startAppearance();
-startKeyboardInset();
 
 const render = (): void =>
   ReactDOM.createRoot(root).render(
