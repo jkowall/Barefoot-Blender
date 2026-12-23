@@ -1,0 +1,314 @@
+import { Button, Callout, CloseIcon, ConfirmDialog, DeleteIcon, DialogFrame, IconButton } from "barefoot-design";
+import { useCallback, useEffect, useId, useRef, useState, type JSX } from "react";
+import {
+  ACCOUNT,
+  ACTION_MESSAGES,
+  FAILURE_MESSAGES,
+  OUTCOME_MESSAGES,
+  PROVIDERS,
+  PROVIDER_NAMES,
+  clearAccountOutcome,
+  createAccountClient,
+  listIsFor,
+  peekAccountOutcome,
+  startUrl,
+  type AccountResult,
+  type AccountSession,
+  type Provider
+} from "../auth";
+import "./AccountDialog.css";
+
+const client = createAccountClient();
+
+type View =
+  | { kind: "checking"; again: boolean }
+  | { kind: "unavailable" }
+  | { kind: "unreachable" }
+  // The sign-in changed between the two reads, so what they say cannot be put together.
+  | { kind: "changed" }
+  | { kind: "signed-out" }
+  | {
+      kind: "signed-in";
+      // The session this view shows. Every write names it, so it cannot act on another account.
+      sessionId: string;
+      providers: readonly Provider[];
+      sessions: readonly AccountSession[] | "failed";
+    };
+
+type Message = (typeof OUTCOME_MESSAGES)[keyof typeof OUTCOME_MESSAGES];
+
+/**
+ * What the account server says now. No answer to the health check reads as not available, unless this
+ * dialog has heard that accounts are on: then it is a server that did not answer, which can be asked
+ * again. Coming back from a provider is hearing it too.
+ */
+const readView = async (seenOnRef: { current: boolean }): Promise<View> => {
+  const { accounts } = await client.health();
+  if (accounts === "off") return { kind: "unavailable" };
+  if (accounts === "no-answer") return { kind: seenOnRef.current ? "unreachable" : "unavailable" };
+  seenOnRef.current = true;
+  const session = await client.session();
+  if (!session.ok) return { kind: session.failure === "unavailable" ? "unavailable" : "unreachable" };
+  if (!session.value.signedIn) return { kind: "signed-out" };
+  const sessions = await client.sessions();
+  // The session can end between the two requests: then this browser is signed out, not signed in with a
+  // list that failed.
+  if (!sessions.ok && sessions.failure === "signed-out") return { kind: "signed-out" };
+  if (!sessions.ok && sessions.failure === "unavailable") return { kind: "unavailable" };
+  // Another tab can replace the shared cookie between the two requests: the list is then another
+  // session's, and is never shown beside this one's sign-in methods.
+  if (sessions.ok && !listIsFor(sessions.value, session.value.sessionId)) return { kind: "changed" };
+  return {
+    kind: "signed-in",
+    sessionId: session.value.sessionId,
+    providers: session.value.providers,
+    sessions: sessions.ok ? sessions.value : "failed"
+  };
+};
+
+const formatTime = (time: number): string =>
+  new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+type AccountDialogProps = { onClose: () => void };
+
+/**
+ * Sign-in and the account. It reads the account when it opens and after every action. Sign-in is a
+ * full-page navigation to the server. Nothing here changes what this device stores.
+ */
+const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
+  const titleId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [view, setView] = useState<View>({ kind: "checking", again: false });
+  const [busy, setBusy] = useState(false);
+  // The session the delete confirmation was opened for. It shows only while the view shows that session.
+  const [confirmingFor, setConfirmingFor] = useState<string | null>(null);
+  const [cameBackWith] = useState(peekAccountOutcome);
+  // Each message has its own key, so one that reads the same as the last is still announced.
+  const [message, setMessage] = useState<{ value: Message; key: number } | null>(
+    cameBackWith === undefined ? null : { value: OUTCOME_MESSAGES[cameBackWith], key: 0 }
+  );
+  const seenOnRef = useRef(cameBackWith !== undefined && cameBackWith !== "unavailable");
+  // The latest read: an older one that answers late is dropped, as is one that outlives the dialog.
+  const latestReadRef = useRef(0);
+
+  const refresh = useCallback(async (): Promise<void> => {
+    const ticket = ++latestReadRef.current;
+    const next = await readView(seenOnRef);
+    if (ticket === latestReadRef.current) {
+      setView(next);
+      setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    clearAccountOutcome();
+    void refresh();
+    // Back from a provider's page can restore this page from the browser's cache as it was left, with the
+    // buttons held. What it shows may be long out of date, so it is read again.
+    const restored = (event: PageTransitionEvent): void => {
+      if (!event.persisted) return;
+      setConfirmingFor(null);
+      setView({ kind: "checking", again: true });
+      void refresh();
+    };
+    window.addEventListener("pageshow", restored);
+    return () => {
+      window.removeEventListener("pageshow", restored);
+      latestReadRef.current += 1;
+    };
+  }, [refresh]);
+
+  const readAgain = (): void => {
+    headingRef.current?.focus();
+    setView({ kind: "checking", again: true });
+    void refresh();
+  };
+
+  // Whatever the answer, the old view gives way to a fresh read: its controls may no longer apply.
+  const act = async <T,>(run: () => Promise<AccountResult<T>>, done: string): Promise<void> => {
+    setBusy(true);
+    const result = await run();
+    setMessage((last) => ({
+      value: result.ok ? { tone: "info", text: done } : { tone: "caution", text: FAILURE_MESSAGES[result.failure] },
+      key: (last?.key ?? 0) + 1
+    }));
+    readAgain();
+  };
+
+  // With `linkTo`, the session this view shows, links the provider to its account and to no other.
+  const signIn = (provider: Provider, linkTo?: string): void => {
+    setBusy(true);
+    window.location.assign(startUrl(provider, linkTo));
+  };
+
+  const problem = view.kind === "unreachable" || view.kind === "changed" ? view.kind : null;
+
+  return (
+    <>
+      <DialogFrame open presentation="modal" onCancel={onClose} titleId={titleId} focusSelector="[data-account-title]">
+        <div className="bf-dialog__panel">
+          <header className="bf-dialog__header">
+            <h2 className="bf-dialog__title" data-account-title="" id={titleId} ref={headingRef} tabIndex={-1}>
+              {ACCOUNT.title}
+            </h2>
+            <IconButton icon={<CloseIcon />} label={ACCOUNT.close} onClick={onClose} variant="quiet" />
+          </header>
+
+          <div className="account-content">
+            {message !== null && (
+              <Callout announce key={message.key} title={message.value.text} tone={message.value.tone} />
+            )}
+            {view.kind === "checking" && <p role="status">{view.again ? ACCOUNT.rereading : ACCOUNT.checking}</p>}
+            {view.kind === "unavailable" && <p>{ACCOUNT.unavailable}</p>}
+            {problem !== null && (
+              <Callout
+                actions={<Button onClick={readAgain}>{ACCOUNT.tryAgain}</Button>}
+                title={problem === "changed" ? ACCOUNT.changedTitle : ACCOUNT.unreachableTitle}
+                tone="caution"
+              >
+                {problem === "changed" ? ACCOUNT.changedBody : ACCOUNT.unreachableBody}
+              </Callout>
+            )}
+
+            {view.kind === "signed-out" && (
+              <>
+                <p>{ACCOUNT.intro}</p>
+                <p>{ACCOUNT.recordsStay}</p>
+                <div className="account-buttons">
+                  {PROVIDERS.map((provider) => (
+                    <Button disabled={busy} key={provider} onClick={() => signIn(provider)}>
+                      {ACCOUNT.signIn(PROVIDER_NAMES[provider])}
+                    </Button>
+                  ))}
+                </div>
+                <p className="table-note">{ACCOUNT.signInHint}</p>
+              </>
+            )}
+
+            {view.kind === "signed-in" && (
+              <>
+                <p>{ACCOUNT.recordsStay}</p>
+
+                <section className="account-part">
+                  <h3>{ACCOUNT.methodsTitle}</h3>
+                  <ul className="account-list">
+                    {PROVIDERS.map((provider) => {
+                      const linked = view.providers.includes(provider);
+                      const name = PROVIDER_NAMES[provider];
+                      return (
+                        <li className="account-item" key={provider}>
+                          <span className="account-name">{name}</span>
+                          <span className="account-state">{linked ? ACCOUNT.linked : ACCOUNT.notLinked}</span>
+                          {!linked && (
+                            <Button disabled={busy} onClick={() => signIn(provider, view.sessionId)}>
+                              {ACCOUNT.link(name)}
+                            </Button>
+                          )}
+                          {linked && view.providers.length > 1 && (
+                            <Button
+                              disabled={busy}
+                              onClick={() =>
+                                void act(() => client.unlink(provider, view.sessionId), ACTION_MESSAGES.unlinked(name))
+                              }
+                            >
+                              {ACCOUNT.unlink(name)}
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {view.providers.length === 1 && <p className="table-note">{ACCOUNT.unlinkHint}</p>}
+                </section>
+
+                <section className="account-part">
+                  <h3>{ACCOUNT.sessionsTitle}</h3>
+                  {view.sessions === "failed" ? (
+                    <p>{ACCOUNT.sessionsFailed}</p>
+                  ) : (
+                    <ul className="account-list">
+                      {view.sessions.map((session) => (
+                        <li className="account-item" key={session.id}>
+                          <div className="account-session">
+                            <span className="account-name">
+                              {session.current ? ACCOUNT.thisBrowser : ACCOUNT.otherSession}
+                            </span>
+                            <dl className="account-times">
+                              <div>
+                                <dt>{ACCOUNT.signedInAt}</dt>
+                                <dd>{formatTime(session.createdAt)}</dd>
+                              </div>
+                              <div>
+                                <dt>{ACCOUNT.lastUsed}</dt>
+                                <dd>{formatTime(session.lastSeenAt)}</dd>
+                              </div>
+                              <div>
+                                <dt>{ACCOUNT.endsAt}</dt>
+                                <dd>{formatTime(session.expiresAt)}</dd>
+                              </div>
+                            </dl>
+                          </div>
+                          {!session.current && (
+                            <Button
+                              disabled={busy}
+                              onClick={() =>
+                                void act(
+                                  () => client.endSession(session.id, view.sessionId),
+                                  ACTION_MESSAGES.sessionEnded
+                                )
+                              }
+                            >
+                              {ACCOUNT.endSession}
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="table-note">{ACCOUNT.sessionsIntro}</p>
+                </section>
+
+                <div className="account-buttons">
+                  <Button
+                    disabled={busy}
+                    onClick={() => void act(() => client.signOut(view.sessionId), ACTION_MESSAGES.signedOut)}
+                  >
+                    {ACCOUNT.signOut}
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    icon={<DeleteIcon />}
+                    onClick={() => setConfirmingFor(view.sessionId)}
+                    variant="destructive"
+                  >
+                    {ACCOUNT.deleteButton}
+                  </Button>
+                </div>
+                <p className="table-note">{ACCOUNT.deleteIntro}</p>
+              </>
+            )}
+          </div>
+        </div>
+      </DialogFrame>
+
+      <ConfirmDialog
+        body={ACCOUNT.confirmBody.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+        confirmIcon={<DeleteIcon />}
+        confirmLabel={ACCOUNT.confirmLabel}
+        confirmTone="irreversible"
+        onCancel={() => setConfirmingFor(null)}
+        onConfirm={() => {
+          const shown = confirmingFor;
+          setConfirmingFor(null);
+          if (shown !== null) void act(() => client.deleteAccount(shown), ACTION_MESSAGES.deleted);
+        }}
+        open={view.kind === "signed-in" && confirmingFor === view.sessionId}
+        title={ACCOUNT.confirmTitle}
+      />
+    </>
+  );
+};
+
+export default AccountDialog;

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type JSX } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState, type JSX } from "react";
 import { NavBar, TankIcon, Toggle, type NavItem } from "barefoot-design";
 import { useSettingsStore } from "./state/settings";
+import { captureAccountReturn, peekAccountOutcome } from "./auth/accountReturn";
 import { listTopOffOptions } from "./utils/calculations";
 import { isNativeApp } from "./utils/platform";
 import {
@@ -27,6 +28,13 @@ const APP_VERSION = __APP_VERSION__;
 const CHANGELOG_URL = "https://github.com/jkowall/Barefoot-Blender/blob/main/CHANGELOG.md";
 const REPO_URL = "https://github.com/jkowall/Barefoot-Blender";
 const SAFETY_ACK_KEY = "barefoot-blender-safety-acknowledged";
+
+// Nothing of accounts is in a build without them, so no such build can offer a sign-in (vite.config.ts).
+const AccountDialog = __ACCOUNTS__ ? lazy(() => import("./components/AccountDialog")) : null;
+
+// Back from a sign-in at /?account=<outcome>: read before the first render, so the address is clean and
+// the Account dialog opens with the outcome.
+if (__ACCOUNTS__) captureAccountReturn();
 
 type AppTab = "standard" | "topoff" | "multi" | "utilities";
 
@@ -65,6 +73,7 @@ const App = (): JSX.Element => {
     window.scrollTo(0, 0);
   };
   const [settingsOpen, setSettingsOpen] = useState<"start" | "name" | null>(null);
+  const [accountOpen, setAccountOpen] = useState(() => __ACCOUNTS__ && peekAccountOutcome() !== undefined);
   const [bugReportRequest, setBugReportRequest] = useState<BugReportRequest | null>(null);
   const [safetyAcknowledged, setSafetyAcknowledged] = useState(getInitialSafetyAcknowledgement);
   const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus>(getInitialSubscriptionStatus);
@@ -135,7 +144,11 @@ const App = (): JSX.Element => {
                 </div>
               </div>
               <div className="app-actions">
-                <AppMenu onOpenSettings={() => setSettingsOpen("start")} onAddName={() => setSettingsOpen("name")} />
+                <AppMenu
+                  onOpenSettings={() => setSettingsOpen("start")}
+                  onOpenAccount={AccountDialog === null ? undefined : () => setAccountOpen(true)}
+                  onAddName={() => setSettingsOpen("name")}
+                />
               </div>
             </div>
           </header>
@@ -208,6 +221,12 @@ const App = (): JSX.Element => {
               </button>
             </div>
           </footer>
+
+          {AccountDialog !== null && accountOpen && (
+            <Suspense fallback={null}>
+              <AccountDialog onClose={() => setAccountOpen(false)} />
+            </Suspense>
+          )}
 
           {settingsOpen !== null && (
             <SettingsPanel

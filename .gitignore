@@ -37,3 +37,6 @@ android/*.keystore
 
 # TypeScript cache
 *.tsbuildinfo
+
+# Local Worker values (see docs/backend.md)
+.dev.vars

@@ -59,6 +59,8 @@ src/
 ├── App.tsx              # Tab navigation layout
 ├── main.tsx             # Entry point + PWA registration
 └── index.css            # Global styles
+worker/                  # Cloudflare Worker for /api/* (accounts, switched off; docs/backend.md)
+migrations/              # D1 tables Blender owns in the shared Barefoot database
 ios/                     # Capacitor iOS project
 android/                 # Capacitor Android project
 public/privacy/          # Store privacy page
@@ -74,11 +76,13 @@ npm run dev       # Start dev server (http://localhost:5173)
 npm run build     # Production build to dist/
 npm run preview   # Preview production build locally
 npm run lint      # Run ESLint checks
-npm run typecheck # Type-check src, Vite/Capacitor configs, and scripts with tsc --noEmit (build and lint do not)
+npm run typecheck # Type-check src, worker, Vite/Capacitor configs, and scripts with tsc --noEmit (build and lint do not)
 npm run test      # Run Vitest regression tests once
 npm run test:watch # Run Vitest in watch mode
 npm run verify:calc # Run calculation regression vectors
 npm run check     # Run lint, typecheck, tests, and build
+npm run check:deploy # Validate the Worker and its bindings without deploying (needs dist/)
+npm run build:native # Production build for the native apps, without accounts
 npm run build:mobile # Build web assets and sync Capacitor iOS/Android
 npm run build:mobile:debug # Build native debug bundle with subscription bypass
 npm run debug:ios # Build native debug bundle and open Xcode project
@@ -163,6 +167,10 @@ If blocked by missing requirements, state the blocker and propose the safest def
 4. Use `npm run build:mobile:debug` only for local simulator/device debugging before RevenueCat products are configured
 5. Do not upload builds produced with `VITE_DEBUG_SUBSCRIPTION_BYPASS=true` to TestFlight, Google Play, or production
 6. Preserve the first-run safety acknowledgement and store/legal links unless the task explicitly changes compliance UX
+
+### Accounts and the Worker
+
+Read `docs/backend.md` first. Turning accounts on, applying a migration to the remote database, and setting a secret are the owner's steps. Never create, alter, read, or write another Barefoot app's tables. The calculators must keep working with no account and no network.
 
 ### Extending Calculations
 

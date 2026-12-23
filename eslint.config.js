@@ -23,7 +23,7 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {
-    files: ["src/**/*.test.ts"],
+    files: ["src/**/*.test.ts", "worker/**/*.test.ts"],
     rules: {
       "@typescript-eslint/no-unsafe-call": "off",
       "@typescript-eslint/no-unsafe-member-access": "off",
@@ -53,7 +53,7 @@ export default tseslint.config(
         ...globals.es2023,
       },
       parserOptions: {
-        project: ["./tsconfig.json", "./tsconfig.node.json"],
+        project: ["./tsconfig.json", "./tsconfig.node.json", "./worker/tsconfig.json", "./worker/tsconfig.test.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },
