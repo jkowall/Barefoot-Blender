@@ -1,10 +1,14 @@
 # Changelog
 
-## [Unreleased]
+## Unreleased
 
 ### Added
 
 - **Metric Tanks**: With pressure in bar, tanks are entered by water volume in liters and rated pressure in bar, such as 12 L at 232 bar, in Settings, the calculators, and Tank Conversion. Changing the rated pressure keeps the water volume. PSI mode is unchanged, and saved and synced tanks stay the same in either unit.
+
+### Fixed
+
+- **iPhone Keyboard on the Calculator Pages**: With the keyboard open, headings and rows no longer stay under the clock at the top of the screen. The strip behind the clock now stays in place when the keyboard slides the page up.
 
 ## [1.4.0] - 2026-12-22
 

@@ -84,6 +84,7 @@ Actions are persisted immediately through the Zustand store; closing the panel h
 ## Interaction Patterns
 
 - Number entry goes through `src/components/NumberInput.tsx`, which wraps the shared `NumberField`. It keeps the typed text while editing, so decimals and a leading minus can be typed. Temperature fields pass `signed`, which asks for a keyboard with a minus key.
+- On phones a fixed strip (`.app::before`) keeps scrolled content from running under the clock. An iPhone's keyboard slides the whole page up, fixed parts included, so `src/utils/clockStrip.ts` moves the strip back down by the same distance. Dialogs get their keyboard handling from `barefoot-design`.
 - Clearing or removing blend history and removing a banked gas ask for confirmation first.
 - Messages display inline within their respective cards, through `src/components/Notice.tsx`. Each tone has its own icon, border, and spoken word, so none depends on color alone:
   - Red with an octagon means only that a blend can't be made.
