@@ -55,10 +55,12 @@ import { useClearableNumber } from "./useClearableNumber";
 import { fromDisplayPressure, resolveFillPressureDisplay, toDisplayPressure } from "../utils/units";
 import { fillInputsOf, isSameFill, type FillInputs } from "../utils/fillInputs";
 import { resolveBlendPlanStopPressures } from "../utils/standardBlendPlan";
+import { realGasTankSteps, tankStopsOf } from "../utils/tankPicture";
 import { AccordionItem } from "./Accordion";
 import { AnalyzedMix } from "./AnalyzedMix";
 import { NumberInput } from "./NumberInput";
 import TankContextFields from "./TankContextFields";
+import TankPicture from "./TankPicture";
 import TrainingMathPanel from "./TrainingMathPanel";
 import { Notice } from "./Notice";
 
@@ -566,6 +568,63 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
       );
     });
   }, [realGasResult, result, resultSource, resultStartPressurePsi, selectedTopGas?.name, settings.pressureUnit]);
+
+  // The tank picture shows the same stops as the plan's list: the corrected ones when there are any.
+  const tankPicture = useMemo(() => {
+    const mixOf = (o2: number, he: number): string => `${formatNumber(o2)}/${formatNumber(he)}`;
+    const startMix = mixOf(resolvedFields.startO2 ?? 21, resolvedFields.startHe ?? 0);
+    const targetMix = mixOf(resolvedFields.targetO2 ?? 32, resolvedFields.targetHe ?? 0);
+    const topGasName = selectedTopGas?.name;
+
+    if (realGasResult?.success) {
+      const { residualAdjustedMix: reached } = realGasResult;
+      const settledTemperature = formatNumber(toDisplayTemperatureInput(settledTemperatureF, settings.temperatureUnit), 1);
+      return {
+        stops: tankStopsOf(
+          realGasTankSteps(realGasResult).map((step) => ({
+            ...step,
+            gasName: step.kind === "topoff" ? topGasName ?? step.gasName : step.gasName
+          })),
+          // As the gauge reads now. The plan's first change counts from this gas at the first stage's temperature.
+          resultStartPressurePsi
+        ),
+        decimals: 1,
+        startMix,
+        finish: `Settles at ${reached ? mixOf(reached.o2, reached.he) : targetMix}, ${formatPressure(realGasResult.targetSettledPressurePsi, settings.pressureUnit, 1)}`,
+        model: `GERG-2008, ${settledTemperature} ${temperatureLabel}`
+      };
+    }
+    if (!result?.success) {
+      return null;
+    }
+    const stopPressures = resolveBlendPlanStopPressures(result, resultSource, realGasResult, resultStartPressurePsi);
+    return {
+      stops: tankStopsOf(
+        result.steps.map((step, index) => ({
+          kind: step.kind,
+          gasName: step.kind === "topoff" ? topGasName ?? step.gasName : step.gasName,
+          stopPsi: stopPressures[index],
+          changePsi: step.kind === "bleed" ? -step.amount : step.amount
+        })),
+        resultStartPressurePsi
+      ),
+      decimals: 0,
+      startMix,
+      finish: `Makes ${targetMix} at ${formatPressure(fromDisplayPressure(resolvedFields.targetPressure, settings.pressureUnit), settings.pressureUnit)}`,
+      model: "Ideal gas"
+    };
+  }, [
+    realGasResult,
+    resolvedFields,
+    result,
+    resultSource,
+    resultStartPressurePsi,
+    selectedTopGas?.name,
+    settings.pressureUnit,
+    settings.temperatureUnit,
+    settledTemperatureF,
+    temperatureLabel
+  ]);
 
   const updateField = <K extends keyof StandardBlendInput>(key: K, value: StandardBlendInput[K]): void => {
     setStandardBlend({ ...standardBlend, [key]: value });
@@ -1093,6 +1152,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
           {result.success && result.steps.length === 0 && (
             <div className="table-note">No gas additions required.</div>
           )}
+          {tankPicture && <TankPicture {...tankPicture} pressureUnit={settings.pressureUnit} />}
           {showBaseBlendPlan && blendPlanItems && <ol className="result-list">{blendPlanItems}</ol>}
           {result.warnings.map((warning) => (
             <Notice key={warning} tone="caution">
