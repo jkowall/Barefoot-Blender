@@ -4,7 +4,18 @@
 
 ### Added
 
-- **Analyzed Mix**: Each blend in Blend History has a Record analysis button for the O2 and helium you measured in the tank. The blend then shows the analyzed mix with its maximum depth at your Max PPO2 and its contingency depth. Helium can stay empty if you did not measure it. The reading syncs with the blend. Version 1.3.0 on another device keeps the reading but does not show it.
+- **Analyzed Mix**: Each blend in Blend History has a Record analysis button for the O2 and helium you measured in the tank. The blend then shows the analyzed mix with its maximum depth at your Max PPO2 and its contingency depth. Helium can stay empty if you did not measure it. The reading syncs with the blend. Version 1.4.0 or earlier on another device keeps the reading but does not show it.
+
+## [1.4.0] - 2026-12-22
+
+### Added
+
+- **Account and Sync (iOS and Android)**: The apps now have the same optional account and sync as the website. Sign-in opens in the phone's browser and comes back to the app. The sign-in is kept in the phone's encrypted storage and stays on that phone.
+
+### Changed
+
+- **Deleting an Account**: After deleting an account that used Apple, the message says how to remove the sign-in from your Apple Account too.
+- **Dialogs and the iPhone Keyboard**: Keeping dialogs above the keyboard now comes from the shared design package.
 
 ## [1.3.0] - 2026-12-22
 

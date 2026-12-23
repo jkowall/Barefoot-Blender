@@ -338,7 +338,8 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
         onConfirm={() => {
           const shown = confirmingFor;
           setConfirmingFor(null);
-          if (shown !== null) void act(() => client.deleteAccount(shown), ACTION_MESSAGES.deleted);
+          const hadApple = view.kind === "signed-in" && view.providers.includes("apple");
+          if (shown !== null) void act(() => client.deleteAccount(shown), hadApple ? ACTION_MESSAGES.deletedWithApple : ACTION_MESSAGES.deleted);
         }}
         open={view.kind === "signed-in" && confirmingFor === view.sessionId}
         title={ACCOUNT.confirmTitle}
