@@ -9,13 +9,13 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
-  // All three Barefoot apps share one account, so they share Choptima's database. This repository's
+  // All three Barefoot apps share one account, so they share this database. This repository's
   // migrations have their own history in it, and may only create Blender's own tables.
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "barefoot-choptima",
-      "database_id": "85a9bc35-2c17-4f69-8441-604c10aab9e2",
+      "database_name": "barefoot",
+      "database_id": "c4d3f5a0-9d34-449d-9033-f65ad60c434d",
       "migrations_dir": "migrations",
       "migrations_table": "blender_migrations"
     }
