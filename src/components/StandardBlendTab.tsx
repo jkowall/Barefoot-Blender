@@ -56,6 +56,7 @@ import { fromDisplayPressure, resolveFillPressureDisplay, toDisplayPressure } fr
 import { fillInputsOf, isSameFill, type FillInputs } from "../utils/fillInputs";
 import { resolveBlendPlanStopPressures } from "../utils/standardBlendPlan";
 import { AccordionItem } from "./Accordion";
+import { AnalyzedMix } from "./AnalyzedMix";
 import { NumberInput } from "./NumberInput";
 import TankContextFields from "./TankContextFields";
 import TrainingMathPanel from "./TrainingMathPanel";
@@ -421,6 +422,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
   const standardBlendHistory = useSessionStore((state) => state.standardBlendHistory);
   const setStandardBlend = useSessionStore((state) => state.setStandardBlend);
   const addStandardBlendHistory = useSessionStore((state) => state.addStandardBlendHistory);
+  const setStandardBlendAnalysis = useSessionStore((state) => state.setStandardBlendAnalysis);
   const removeStandardBlendHistory = useSessionStore((state) => state.removeStandardBlendHistory);
   const clearStandardBlendHistory = useSessionStore((state) => state.clearStandardBlendHistory);
   const [calculatedResult, setCalculatedResult] = useState<BlendResult | null>(null);
@@ -1090,6 +1092,9 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
               {warning}
             </Notice>
           ))}
+          {result.success && result.steps.length > 0 && (
+            <div className="table-note">Analyze the tank after the fill, then record the reading in Blend History below.</div>
+          )}
           {trainingMath && baseVolumes && (
             <TrainingMathPanel
               title="Standard Blend Hand Math"
@@ -1302,6 +1307,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
 
       <AccordionItem title="Cost Calculation" isOpen={costOpen} onToggle={() => setCostOpen((open) => !open)}>
         <TankContextFields
+          pressureUnit={settings.pressureUnit}
           tankSizeCuFt={standardBlend.tankSizeCuFt}
           tankRatedPressurePsi={standardBlend.tankRatedPressurePsi}
           defaultTankSizeCuFt={settings.defaultTankSizeCuFt}
@@ -1367,6 +1373,11 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
                       })
                       .join(", ")}
                   </div>
+                  <AnalyzedMix
+                    analysis={entry.analysis}
+                    settings={settings}
+                    onChange={(analysis) => setStandardBlendAnalysis(entry.id, analysis)}
+                  />
                   <div className="reverse-actions">
                     <Button onClick={() => applyHistory(entry)}>
                       Recreate

@@ -18,9 +18,11 @@ import {
   litersToCuFt,
   pressureToCuFt
 } from "../utils/calculations";
-import { formatNumber } from "../utils/format";
-import { depthPerAtm } from "../utils/units";
+import { formatNumber, formatPressure } from "../utils/format";
+import { tankWaterVolumeLiters } from "../utils/realGasBlend";
+import { BAR_PER_ATM, depthPerAtm, fromDisplayPressure, PSI_PER_BAR, toDisplayPressure } from "../utils/units";
 import { AccordionItem } from "./Accordion";
+import MetricTankInputs from "./MetricTankInputs";
 import { NumberInput } from "./NumberInput";
 import TrainingMathPanel from "./TrainingMathPanel";
 import { Notice } from "./Notice";
@@ -94,6 +96,13 @@ const UtilitiesTab = ({
   const tankConvertLiters = utilities.tankConvertLiters ?? cuFtToLiters(tankConvertCuFt);
   const tankPsiPerCuFt = calculatePsiPerCuFt(tankSizeCuFt, tankRatedPressurePsi);
   const tankFreeGasLiters = cuFtToLiters(tankSizeCuFt);
+  const isMetric = settings.pressureUnit === "bar";
+  const defaultTank = {
+    tankSizeCuFt: settings.defaultTankSizeCuFt ?? 80,
+    tankRatedPressurePsi: settings.tankRatedPressure ?? 3000
+  };
+  const tankWaterLiters = tankWaterVolumeLiters(tankSizeCuFt, tankRatedPressurePsi);
+  const fillValue = (value: number): number => (isMetric ? Math.round(value * 100) / 100 : value);
   const perAtm = depthPerAtm(settings.depthUnit);
 
   const modGasO2 = utilities.modGasO2 ?? 0;
@@ -364,83 +373,112 @@ const UtilitiesTab = ({
 
       <AccordionItem title="Tank Conversion">
         <div className="grid long-units" role="group" aria-label="Tank">
-          <NumberInput
-            label="Tank Volume"
-            unit="cu ft"
-            value={tankSizeCuFt}
-            onChange={(val) => {
-              const nextTankSize = val === undefined ? undefined : Math.max(1, val);
-              const resolvedTankSize = nextTankSize ?? settings.defaultTankSizeCuFt ?? 80;
-              update({
-                tankSizeCuFt: nextTankSize,
-                tankConvertPressurePsi: cuFtToPressure(tankConvertCuFt, resolvedTankSize, tankRatedPressurePsi)
-              });
-            }}
-          />
-          <NumberInput
-            label="Tank Volume"
-            unit="free gas L"
-            value={tankFreeGasLiters}
-            onChange={(val) => {
-              const nextCuFt = val === undefined ? undefined : Math.max(1, litersToCuFt(val));
-              const resolvedTankSize = nextCuFt ?? settings.defaultTankSizeCuFt ?? 80;
-              update({
-                tankSizeCuFt: nextCuFt,
-                tankConvertPressurePsi: cuFtToPressure(tankConvertCuFt, resolvedTankSize, tankRatedPressurePsi)
-              });
-            }}
-          />
-          <NumberInput
-            label="Rated Pressure"
-            unit="PSI"
-            value={tankRatedPressurePsi}
-            onChange={(val) => {
-              const nextRatedPressure = val === undefined ? undefined : Math.max(1, val);
-              const resolvedRatedPressure = nextRatedPressure ?? settings.tankRatedPressure ?? 3000;
-              update({
-                tankRatedPressurePsi: nextRatedPressure,
-                tankConvertPressurePsi: cuFtToPressure(tankConvertCuFt, tankSizeCuFt, resolvedRatedPressure)
-              });
-            }}
-          />
+          {isMetric ? (
+            <MetricTankInputs
+              tank={{ tankSizeCuFt, tankRatedPressurePsi }}
+              defaultTank={defaultTank}
+              onChange={(tank) => {
+                const next = { ...defaultTank, ...tank };
+                update({
+                  tankSizeCuFt: tank.tankSizeCuFt,
+                  tankRatedPressurePsi: tank.tankRatedPressurePsi,
+                  tankConvertPressurePsi: cuFtToPressure(tankConvertCuFt, next.tankSizeCuFt, next.tankRatedPressurePsi)
+                });
+              }}
+            />
+          ) : (
+            <>
+              <NumberInput
+                label="Tank Volume"
+                unit="cu ft"
+                value={tankSizeCuFt}
+                onChange={(val) => {
+                  const nextTankSize = val === undefined ? undefined : Math.max(1, val);
+                  const resolvedTankSize = nextTankSize ?? settings.defaultTankSizeCuFt ?? 80;
+                  update({
+                    tankSizeCuFt: nextTankSize,
+                    tankConvertPressurePsi: cuFtToPressure(tankConvertCuFt, resolvedTankSize, tankRatedPressurePsi)
+                  });
+                }}
+              />
+              <NumberInput
+                label="Tank Volume"
+                unit="free gas L"
+                value={tankFreeGasLiters}
+                onChange={(val) => {
+                  const nextCuFt = val === undefined ? undefined : Math.max(1, litersToCuFt(val));
+                  const resolvedTankSize = nextCuFt ?? settings.defaultTankSizeCuFt ?? 80;
+                  update({
+                    tankSizeCuFt: nextCuFt,
+                    tankConvertPressurePsi: cuFtToPressure(tankConvertCuFt, resolvedTankSize, tankRatedPressurePsi)
+                  });
+                }}
+              />
+              <NumberInput
+                label="Rated Pressure"
+                unit="PSI"
+                value={tankRatedPressurePsi}
+                onChange={(val) => {
+                  const nextRatedPressure = val === undefined ? undefined : Math.max(1, val);
+                  const resolvedRatedPressure = nextRatedPressure ?? settings.tankRatedPressure ?? 3000;
+                  update({
+                    tankRatedPressurePsi: nextRatedPressure,
+                    tankConvertPressurePsi: cuFtToPressure(tankConvertCuFt, tankSizeCuFt, resolvedRatedPressure)
+                  });
+                }}
+              />
+            </>
+          )}
         </div>
         <div className="stat">
-          <div className="stat-label">PSI per cu ft</div>
-          <div className="stat-value">{formatNumber(tankPsiPerCuFt, 2)}</div>
+          <div className="stat-label">{isMetric ? "Free gas L per bar" : "PSI per cu ft"}</div>
+          <div className="stat-value">{formatNumber(isMetric ? tankWaterLiters / BAR_PER_ATM : tankPsiPerCuFt, 2)}</div>
         </div>
 
         <div className="section-title">Fill Volume</div>
         <div className="grid long-units" role="group" aria-label="Fill volume">
           <NumberInput
             label="Pressure"
-            unit="PSI"
-            value={tankConvertPressurePsi}
-            onChange={updateTankPressureConversion}
+            unit={settings.pressureUnit.toUpperCase()}
+            value={fillValue(toDisplayPressure(tankConvertPressurePsi, settings.pressureUnit))}
+            onChange={(val) => updateTankPressureConversion(val === undefined ? undefined : fromDisplayPressure(val, settings.pressureUnit))}
           />
           <NumberInput
             label="Volume"
             unit="cu ft"
-            value={tankConvertCuFt}
+            value={fillValue(tankConvertCuFt)}
             onChange={updateTankCuFtConversion}
           />
           <NumberInput
             label="Volume"
             unit="free gas L"
-            value={tankConvertLiters}
+            value={fillValue(tankConvertLiters)}
             onChange={updateTankLitersConversion}
           />
         </div>
         <div className="result-note">
-          {formatNumber(tankSizeCuFt, 2)} cu ft = {formatNumber(tankFreeGasLiters, 2)} free gas L.{" "}
-          {formatNumber(tankConvertPressurePsi, 0)} PSI = {formatNumber(tankConvertCuFt, 2)} cu ft = {formatNumber(tankConvertLiters, 2)} free gas L.
+          {isMetric
+            ? `${formatNumber(tankWaterLiters, 2)} L @ ${formatPressure(tankRatedPressurePsi, "bar")} = ${formatNumber(tankFreeGasLiters, 2)} free gas L = ${formatNumber(tankSizeCuFt, 2)} cu ft.`
+            : `${formatNumber(tankSizeCuFt, 2)} cu ft = ${formatNumber(tankFreeGasLiters, 2)} free gas L.`}{" "}
+          {formatPressure(tankConvertPressurePsi, settings.pressureUnit, isMetric ? 1 : 0)} = {formatNumber(tankConvertCuFt, 2)} cu ft = {formatNumber(tankConvertLiters, 2)} free gas L.
         </div>
-        <div className="table-note">Free gas liters are surface-equivalent gas volume, not metric cylinder water capacity.</div>
+        <div className="table-note">Free gas liters are surface-equivalent gas volume, not {isMetric ? "the water volume stamped on the tank" : "metric cylinder water capacity"}.</div>
         {trainingModeEnabled && (
           <TrainingMathPanel title="Tank Conversion Math">
             <ul>
-              <li>PSI per cu ft = rated pressure / rated volume = {formatNumber(tankRatedPressurePsi, 0)} / {formatNumber(tankSizeCuFt, 2)} = {formatNumber(tankPsiPerCuFt, 2)}</li>
-              <li>cu ft from pressure = pressure / PSI per cu ft = {formatNumber(tankConvertPressurePsi, 0)} / {formatNumber(tankPsiPerCuFt, 2)} = {formatNumber(tankConvertCuFt, 2)} cu ft</li>
-              <li>Free gas liters = cu ft x 28.316846592 = {formatNumber(tankConvertCuFt, 2)} x 28.316846592 = {formatNumber(tankConvertLiters, 2)} L</li>
+              {isMetric ? (
+                <>
+                  <li>Free gas L per bar = water volume / {BAR_PER_ATM} = {formatNumber(tankWaterLiters, 2)} / {BAR_PER_ATM} = {formatNumber(tankWaterLiters / BAR_PER_ATM, 2)}</li>
+                  <li>Free gas liters = pressure x free gas L per bar = {formatNumber(tankConvertPressurePsi / PSI_PER_BAR, 1)} x {formatNumber(tankWaterLiters / BAR_PER_ATM, 2)} = {formatNumber(tankConvertLiters, 2)} L</li>
+                  <li>cu ft = free gas liters / 28.316846592 = {formatNumber(tankConvertLiters, 2)} / 28.316846592 = {formatNumber(tankConvertCuFt, 2)} cu ft</li>
+                </>
+              ) : (
+                <>
+                  <li>PSI per cu ft = rated pressure / rated volume = {formatNumber(tankRatedPressurePsi, 0)} / {formatNumber(tankSizeCuFt, 2)} = {formatNumber(tankPsiPerCuFt, 2)}</li>
+                  <li>cu ft from pressure = pressure / PSI per cu ft = {formatNumber(tankConvertPressurePsi, 0)} / {formatNumber(tankPsiPerCuFt, 2)} = {formatNumber(tankConvertCuFt, 2)} cu ft</li>
+                  <li>Free gas liters = cu ft x 28.316846592 = {formatNumber(tankConvertCuFt, 2)} x 28.316846592 = {formatNumber(tankConvertLiters, 2)} L</li>
+                </>
+              )}
             </ul>
           </TrainingMathPanel>
         )}

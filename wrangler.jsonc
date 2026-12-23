@@ -28,6 +28,8 @@
     // Per client IP, on every other account request.
     { "name": "ACCOUNT_LIMITER", "namespace_id": "1010", "simple": { "limit": 120, "period": 60 } }
   ],
+  // Forgets unfinished sign-ins from the apps (worker/native.ts), every 15 minutes.
+  "triggers": { "crons": ["*/15 * * * *"] },
   // Public configuration only. The Google client secret is set with `wrangler secret put`.
   "vars": {
     "APP_ORIGIN": "https://trimix-blender.com",
@@ -35,9 +37,8 @@
     "AUTH_ENABLED": "true",
     // Sync also needs accounts to be on. It switches both halves too.
     "SYNC_ENABLED": "true",
-    // Sign-in from the iOS and Android apps. Keep it off until their return address is live and tried on
-    // real phones ("Before the Apps" in docs/backend.md).
-    "NATIVE_AUTH_ENABLED": "false",
+    // Sign-in from the iOS and Android apps ("Before the Apps" in docs/backend.md).
+    "NATIVE_AUTH_ENABLED": "true",
     // The return address, a second custom domain of this Worker, and the apps it opens (worker/appLinks.ts).
     "LINK_ORIGIN": "https://link.trimix-blender.com",
     "APPLE_APP_ID": "MG3P8Y5CMV.com.trimixblender.barefootblender",

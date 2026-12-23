@@ -29,6 +29,7 @@ Order of content:
 3. **Top-Off Gas** card – Selector for Air/O₂/He plus custom banked gases; includes the `Calculate` button.
 4. **Blend Plan** card – Appears after calculation. Shows ordered steps, bleed instructions, warnings, and errors. When `GERG-2008` is selected, the corrected stops become the primary visible fill plan and include initial, settled, and per-stage temperature inputs for measured cylinder temperatures. Each corrected stop shows its pressure change and Z, and the initial reference line shows the starting Z. Stage temperatures default to the initial temperature and propagate to following unedited stops when changed. When `Training Mode` is on, it shows the hand-fill worksheet: pressure-percent points, helium first, oxygen add, top-off, and the pressure check.
 5. **Cost Calculation** card – Per-fill tank volume and rated pressure, then fill cost by cu ft and free gas liters. In `GERG-2008` mode the volumes come from solved real-gas moles and a note states the basis (free gas at 1 atm and 70 F); if GERG-2008 cannot solve the fill, the note says the ideal pressure ratio is used instead.
+6. **Blend History** card – The last 30 plans, each with `Recreate` and `Remove`. `Record analysis` opens two fields for the O2 and He measured in the tank; He can stay empty when it was not measured. The entry then shows the analyzed mix with its maximum depth at the Max PPO₂ from Settings and its contingency depth. The depths follow Settings and are not saved. `Edit analysis` changes or removes the reading. `Recreate` copies the plan, not the reading.
 
 ### Top-Off What-If
 
@@ -57,10 +58,14 @@ Cards pair input controls with calculated output:
 - Best Mix (follows and notes the narcotic oxygen policy, and warns when Max END cannot be met).
 - Equivalent Narcotic Depth (notes narcotic oxygen policy).
 - Gas Density.
-- Tank Conversion for PSI, cu ft, and free gas liters based on tank volume and rated pressure.
+- Tank Conversion for pressure, cu ft, and free gas liters based on tank volume and rated pressure.
 - Unit Converter for depth and pressure units.
 
 When `Training Mode` is on, the utility cards show the formulas and current substitutions for MOD, EAD, Best Mix, END, gas density, and tank conversion.
+
+## Tank Fields
+
+PSI mode asks for a tank's free gas in cu ft and its rated pressure in PSI. Bar mode asks for what a metric cylinder is stamped with: water volume in liters and rated pressure in bar (`MetricTankInputs`). Editing the rated pressure in bar mode keeps the water volume, so the cu ft change with it.
 
 ## Settings Panel
 
@@ -72,7 +77,7 @@ Sections:
 5. **Defaults** – Max and contingency PPO₂.
 6. **Equivalent Narcotic Gas** – Toggle for oxygen narcotic behavior in END and Best Mix.
 7. **Custom Banked Gases** – Editable list with name, O₂ %, He %, and delete/add controls. Removing a gas asks first.
-8. **Pricing** – Gas prices and tank defaults used to initialize per-fill tank context.
+8. **Pricing** – Gas prices and tank defaults used to initialize per-fill tank context. Air is charged at the Top-Off Gas Price as entered, also inside banked nitrox and trimix.
 9. **About** – Safety warning and native subscription summary.
 
 Actions are persisted immediately through the Zustand store; closing the panel hides the overlay without resetting values.
@@ -80,6 +85,7 @@ Actions are persisted immediately through the Zustand store; closing the panel h
 ## Interaction Patterns
 
 - Number entry goes through `src/components/NumberInput.tsx`, which wraps the shared `NumberField`. It keeps the typed text while editing, so decimals and a leading minus can be typed. Temperature fields pass `signed`, which asks for a keyboard with a minus key.
+- On phones a fixed strip (`.app::before`) keeps scrolled content from running under the clock. An iPhone's keyboard slides the whole page up, fixed parts included, so `src/utils/clockStrip.ts` moves the strip back down by the same distance. Dialogs get their keyboard handling from `barefoot-design`.
 - Clearing or removing blend history and removing a banked gas ask for confirmation first.
 - Messages display inline within their respective cards, through `src/components/Notice.tsx`. Each tone has its own icon, border, and spoken word, so none depends on color alone:
   - Red with an octagon means only that a blend can't be made.

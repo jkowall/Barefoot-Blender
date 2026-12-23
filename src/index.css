@@ -502,6 +502,11 @@
   gap: var(--bf-space-2);
 }
 
+.analyzed-mix {
+  display: grid;
+  gap: var(--bf-space-2);
+}
+
 .history-list {
   display: grid;
   gap: var(--bf-space-3);
@@ -879,33 +884,15 @@
   padding-left: 1.2em;
 }
 
-/* The header scrolls away on phones, so this keeps content from running under the clock. */
+/* The header scrolls away on phones, so this keeps content from running under the clock. An iPhone's keyboard
+   slides the page up by --page-slid (utils/clockStrip.ts), and this comes back down by as much. */
 .app::before {
   position: fixed;
   z-index: 5;
-  top: 0;
+  top: var(--page-slid, 0px);
   right: 0;
   left: 0;
   height: env(safe-area-inset-top);
   background: var(--bf-stage);
   content: "";
-}
-
-/* barefoot-design 0.2.1 keeps its sheets below the clock, but doesn't know about the keyboard. */
-.bf-dialog:not(.bf-dialog--inline) {
-  max-height: calc(100svh - var(--bf-space-8) - env(safe-area-inset-top) - var(--keyboard-inset, 0px));
-  scroll-padding-block: var(--bf-space-4);
-}
-
-/* Phones only: from 600 px the dialog is centered by its auto margins. */
-@media (max-width: 599.98px) {
-  .bf-dialog:not(.bf-dialog--inline) {
-    margin-bottom: var(--keyboard-inset, 0px);
-  }
-}
-
-@media (min-width: 600px) {
-  .bf-dialog:not(.bf-dialog--inline) {
-    max-height: calc(100svh - var(--bf-space-8) - 2 * max(env(safe-area-inset-top), env(safe-area-inset-bottom)) - var(--keyboard-inset, 0px));
-  }
 }

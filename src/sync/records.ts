@@ -86,6 +86,9 @@ const isStill = (record: SyncRecord | undefined, { hlc, deleted, body }: PushedC
   record?.hlc === hlc && (deleted ? record.state === "deleted" : record.state === undefined && bodyOf(record.value) === body);
 const later = (a: string | undefined, b: string): string => (a === undefined || b > a ? b : a);
 
+/** The stamp that places a blend in the history: the one it was added with, not that of its last edit. */
+const madeOf = ({ hlc, value }: SyncRecord): string => (value as BlendValue | undefined)?.made ?? hlc;
+
 // Merging
 
 /** The version that stays. The same whichever comes first, and when one comes twice. */
@@ -119,7 +122,7 @@ const settle = (set: RecordSet): RecordSet => {
   const records = { ...set.records };
   Object.entries(records)
     .filter(([key, record]) => key.startsWith("blend/") && record.state === undefined)
-    .sort(([, a], [, b]) => (a.hlc < b.hlc ? 1 : -1))
+    .sort(([, a], [, b]) => (madeOf(a) < madeOf(b) ? 1 : -1))
     .slice(HISTORY_KEPT)
     .forEach(([key, { hlc, sent }]) => {
       // One that waits to be sent stays until it is. Then it is remembered, so that clearing the history can
@@ -189,6 +192,7 @@ export const change = (set: RecordSet, changes: readonly LocalChange[], now: num
     }
     let { value } = item;
     if (item.kind === "gas") value = { ...(value as object), made: (current?.value as GasValue | undefined)?.made ?? hlc };
+    if (item.kind === "blend" && current !== undefined) value = { ...(value as object), made: madeOf(current) };
     next.records[key] = { hlc, value, ...unsendable(item.kind, item.id, value), ...(isTyping ? { typing: now } : {}) };
   }
   return settle(next);
@@ -245,15 +249,19 @@ export const gasesOf = (set: RecordSet): GasDefinition[] => {
 };
 
 /**
- * Newest first, by stamp. Those made while the clock was far ahead come last: they would otherwise keep
+ * Newest first, by the stamp each was added with. Those made while the clock was far ahead come last: they would otherwise keep
  * every new blend off the list until their date.
  */
 export const historyOf = (set: RecordSet, now: number): StandardBlendHistoryEntry[] =>
   Object.entries(set.records)
     .filter(([key, record]) => key.startsWith("blend/") && isLive(record))
-    .sort(([, a], [, b]) => Number(isAhead(a.hlc, now)) - Number(isAhead(b.hlc, now)) || (a.hlc < b.hlc ? 1 : -1))
+    .sort(([, a], [, b]) => Number(isAhead(madeOf(a), now)) - Number(isAhead(madeOf(b), now)) || (madeOf(a) < madeOf(b) ? 1 : -1))
     .slice(0, HISTORY_LIMIT)
-    .map(([key, record]) => ({ ...(record.value as BlendValue), id: splitKey(key).id }));
+    .map(([key, record]) => {
+      const entry: BlendValue = { ...(record.value as BlendValue) };
+      delete entry.made;
+      return { ...entry, id: splitKey(key).id };
+    });
 
 // From before this version
 
@@ -288,7 +296,7 @@ export const recordsFrom = (
     // this is not sent as a deletion.
     records[keyOf("gas", BUILT_IN_GAS.id)] = { hlc: formatStamp(0, 0, deviceId), state: "hidden" };
   }
-  // Entries never change, so their dates only place them in the list. The order they had is kept.
+  // Their dates only place them in the list. The order they had is kept.
   let last: string | undefined;
   for (const { id, ...value } of [...history].reverse()) {
     const made = Date.parse(value.createdAt);

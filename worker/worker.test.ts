@@ -6,7 +6,7 @@ import { sha256Base64Url } from "./encoding";
 import { clearKeyCache } from "./idToken";
 import { SESSION_HEADER } from "./auth";
 import { ACCOUNT_HEADER, MAX_BODY_BYTES, type SyncPage } from "../src/sync/transport";
-import { handle } from "./index";
+import worker, { handle } from "./index";
 import { APPLE, GOOGLE } from "./providers";
 import { createTestD1, type TestD1 } from "./testing/d1";
 import { createTestProvider, type TestProvider } from "./testing/tokens";
@@ -266,6 +266,22 @@ describe("Google sign-in", () => {
     const rows = db.raw.prepare("SELECT token_hash FROM sessions").all() as { token_hash: string }[];
     expect(rows).toHaveLength(1);
     expect(rows[0].token_hash).not.toContain(token);
+  });
+
+  it("keeps a session to the app it was made in, and takes one that names no app as its own", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const app = () => db.raw.prepare("SELECT app FROM sessions").get();
+    const signedIn = async () => ((await (await browser.request("/api/auth/session")).json()) as { signedIn: boolean }).signedIn;
+    expect(app()).toEqual({ app: "blender" });
+    db.raw.exec("UPDATE sessions SET app = 'choptima'");
+    expect(await signedIn()).toBe(false);
+    expect((await browser.request("/api/account/sessions")).status).toBe(401);
+    expect(app()).toEqual({ app: "choptima" });
+    // From before the column: still signed in, and named from now on.
+    db.raw.exec("UPDATE sessions SET app = NULL");
+    expect(await signedIn()).toBe(true);
+    expect(app()).toEqual({ app: "blender" });
   });
 
   it("signs the same subject in to the same account", async () => {
@@ -916,6 +932,19 @@ describe("sign-in from the iOS and Android apps", () => {
     expect(count("users")).toBe(0);
   });
 
+  it("forgets an unfinished sign-in on a schedule, and keeps one still under way", async () => {
+    const code = (await throughBrowser("google", "g-sub")).get("code");
+    const at = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    clock += 14 * 60_000;
+    await worker.scheduled(null, makeEnv());
+    expect(count("blender_native_sign_ins")).toBe(1);
+    clock += 2 * 60_000;
+    await worker.scheduled(null, makeEnv({ AUTH_ENABLED: "false" }));
+    expect(count("blender_native_sign_ins")).toBe(0);
+    at.mockRestore();
+    expect(await redeem(code)).toEqual({ outcome: "expired" });
+  });
+
   it("links only to the session of the app that redeems the code", async () => {
     const mine = await signIn("g-mine");
     const other = await signIn("g-other");
@@ -1166,7 +1195,7 @@ describe("the address that opens the apps", () => {
   it("names the owner's app to each system, for the return address only", async () => {
     const ios = await get(`${LINK}/.well-known/apple-app-site-association`);
     expect(ios.headers.get("content-type")).toContain("application/json");
-    expect(await ios.json()).toEqual({ applinks: { details: [{ appIDs: ["TEAM.app"], components: [{ "/": "/return" }] }] } });
+    expect(await ios.json()).toEqual({ applinks: { details: [{ appIDs: ["TEAM.app"], components: [{ "/": "/return" }] }] }, webcredentials: { apps: ["TEAM.app"] } });
     const [statement] = (await (await get(`${LINK}/.well-known/assetlinks.json`)).json()) as { relation: string[]; target: Record<string, unknown> }[];
     expect(statement.relation).toEqual(["delegate_permission/common.handle_all_urls"]);
     expect(statement.target).toMatchObject({ package_name: "com.trimixblender.barefootblender", sha256_cert_fingerprints: [KEY.toUpperCase()] });
