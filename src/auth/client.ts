@@ -8,7 +8,7 @@
  * Sign-in itself is not a request here: it is a full-page navigation to `startUrl`, and the
  * provider sends the browser back to `/?account=<outcome>` (see accountReturn.ts).
  */
-import { PROVIDERS, isProvider, type AccountFailure, type AccountResult, type AccountSession, type Health, type Provider, type SessionState } from "./types";
+import { PROVIDERS, isProvider, type AccountEmail, type AccountEmails, type AccountFailure, type AccountResult, type AccountSession, type EmailChoice, type Health, type Provider, type SessionState } from "./types";
 
 /**
  * The header every account write carries: the session the app showed when the person chose the
@@ -41,6 +41,10 @@ export interface AccountClient {
   endSession(id: string, shown: string): Promise<AccountResult<null>>;
   /** Unlinks a provider; the value is the providers still linked. */
   unlink(provider: Provider, shown: string): Promise<AccountResult<readonly Provider[]>>;
+  /** `wording` names the text the choice was shown with. */
+  chooseEmail(choice: EmailChoice, wording: string, shown: string): Promise<AccountResult<AccountEmails>>;
+  /** Picks whose address is used for contact. */
+  chooseContact(provider: Provider, shown: string): Promise<AccountResult<AccountEmails>>;
   deleteAccount(shown: string): Promise<AccountResult<null>>;
 }
 
@@ -98,6 +102,19 @@ function providersFrom(value: unknown): readonly Provider[] | undefined {
   return value;
 }
 
+function emailFrom(value: unknown): AccountEmail | undefined {
+  if (!isRecord(value) || !isProvider(value.provider) || typeof value.address !== "string") return undefined;
+  return { provider: value.provider, address: value.address, relay: value.relay === true };
+}
+
+function emailsFrom(body: unknown): AccountEmails | undefined {
+  if (!isRecord(body) || !Array.isArray(body.emails)) return undefined;
+  const emails = body.emails.map(emailFrom);
+  if (!emails.every((email) => email !== undefined)) return undefined;
+  const { contact, emailChoice } = body;
+  return { emails, contact: isProvider(contact) ? contact : null, wantsEmail: isRecord(emailChoice) ? emailChoice.wanted === true : null };
+}
+
 function sessionStateFrom(body: unknown): SessionState | undefined {
   if (!isRecord(body)) return undefined;
   if (body.signedIn === false) return { signedIn: false };
@@ -105,7 +122,7 @@ function sessionStateFrom(body: unknown): SessionState | undefined {
   const providers = providersFrom(body.providers);
   // A server that does not say asks for no confirmation.
   const confirmed = body.confirmed !== false;
-  return providers === undefined ? undefined : { signedIn: true, sessionId: body.sessionId, accountId: body.accountId, confirmed, providers };
+  return providers === undefined ? undefined : { signedIn: true, sessionId: body.sessionId, accountId: body.accountId, confirmed, providers, email: emailsFrom(body) };
 }
 
 function sessionFrom(value: unknown): AccountSession | undefined {
@@ -134,7 +151,7 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   /** One request: its status and its JSON body, or offline when it did not answer in full in time. */
-  async function call(method: "GET" | "POST" | "DELETE", path: string, shown?: string): Promise<{ readonly status: number; readonly body: unknown } | "offline"> {
+  async function call(method: "GET" | "POST" | "DELETE", path: string, shown?: string, sent?: unknown): Promise<{ readonly status: number; readonly body: unknown } | "offline"> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -143,7 +160,12 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
-        headers: shown === undefined ? { accept: "application/json" } : { accept: "application/json", [SESSION_HEADER]: shown },
+        headers: {
+          accept: "application/json",
+          ...(shown === undefined ? {} : { [SESSION_HEADER]: shown }),
+          ...(sent === undefined ? {} : { "content-type": "application/json" }),
+        },
+        ...(sent === undefined ? {} : { body: JSON.stringify(sent) }),
         signal: controller.signal,
       });
       let body: unknown = undefined;
@@ -165,8 +187,8 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
     }
   }
 
-  async function request<T>(method: "GET" | "POST" | "DELETE", path: string, read: (body: unknown) => T | undefined, shown?: string): Promise<AccountResult<T>> {
-    const answer = await call(method, path, shown);
+  async function request<T>(method: "GET" | "POST" | "DELETE", path: string, read: (body: unknown) => T | undefined, shown?: string, sent?: unknown): Promise<AccountResult<T>> {
+    const answer = await call(method, path, shown, sent);
     if (answer === "offline") return { ok: false, failure: "offline" };
     if (answer.status !== 200) return { ok: false, failure: failureOf(answer.status, isRecord(answer.body) ? answer.body.error : undefined) };
     const value = read(answer.body);
@@ -186,6 +208,8 @@ export function createAccountClient(options: AccountClientOptions = {}): Account
     sessions: () => request("GET", "/account/sessions", sessionsFrom),
     endSession: (id, shown) => request("DELETE", `/account/sessions/${encodeURIComponent(id)}`, (body) => (isRecord(body) && body.revoked === true ? null : undefined), shown),
     unlink: (provider, shown) => request("DELETE", `/account/identities/${provider}`, (body) => (isRecord(body) ? providersFrom(body.providers) : undefined), shown),
+    chooseEmail: ({ wanted, chosen }, wording, shown) => request("POST", "/account/email-choice", emailsFrom, shown, { wanted, chosen, wording }),
+    chooseContact: (provider, shown) => request("POST", "/account/contact", emailsFrom, shown, { provider }),
     deleteAccount: (shown) => request("DELETE", "/account", (body) => (isRecord(body) && body.deleted === true ? null : undefined), shown),
   };
 }

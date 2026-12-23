@@ -65,7 +65,7 @@ The provider's page opens in the phone's browser, or on iOS in Apple's sign-in w
 2. After the provider answers, the Worker holds the verified identity in `blender_native_sign_ins` and shows a page with a **Return to the app** link. The link is `https://link.trimix-blender.com/return` and carries a single-use code. The phone opens it in Blender (see The Return Address).
 3. The app sends the code and its secret to `POST /api/auth/native` and gets a session token. Only now is an account created, signed in to, or linked.
 
-- A sign-in that never finishes leaves a row with the provider's ID for the person. No account owns it, so deleting an account in Choptima does not take it along. It is useless after 15 minutes, and a scheduled run every 15 minutes deletes it.
+- A sign-in that never finishes leaves a row with the provider's ID and email address for the person. No account owns it, so deleting an account in Choptima does not take it along. It is useless after 15 minutes, and a scheduled run every 15 minutes deletes it.
 - The token goes in an `Authorization` header. A request with that header never uses the cookie, and needs no `Origin` check because a browser never adds it by itself.
 - The token and the secret are in the iOS Keychain, or on Android encrypted with a Keystore key, through `capacitor-secure-storage-plugin`. One volunteer maintains it, so its version is pinned exactly: read its code again before updating it.
   - On Android it reports a failed write as done, so the app reads each value back.
@@ -97,7 +97,14 @@ Any app can start a sign-in with a secret of its own, and the person would see t
 
 ## Rules to Keep
 
-- **What an account holds:** a random ID, each provider's ID for the person, and sessions. Google is asked only for `openid` and Apple for no scope, so no name or email address arrives.
+- **What an account holds:** a random ID, each provider's ID and email address for the person, sessions, the choice about being emailed, and the settings all Barefoot apps share. Google is asked for `openid email` and Apple for `email`, so no name arrives.
+- **Email (`worker/shared.ts`):**
+  - An account is found by the provider's ID and never by an address. An address can change hands.
+  - A sign-in replaces the address of its own provider. One that brings none leaves it. Apple gives the address only to people whose first sign-in came after it was asked for.
+  - Unlinking a provider deletes its address, and the pick of it for contact.
+  - `email_choices` only grows. An account with no row was never told of the choice and is **not** emailed. `chosen` is 0 when the person only left the default, which is on. That does not count as consent in the EU or Canada.
+  - `wording` names the text that was shown. All of them are in `EMAIL_WORDINGS` in `src/auth/words.ts`: add a new one, never change an old one.
+  - Nothing sends email yet.
 - **Tokens:** D1 stores only SHA-256 hashes of the session and transaction cookies.
 - **Writes:** each needs `Origin` to equal `APP_ORIGIN` (or a bearer token), and an `X-Blender-Session` header naming the session the screen showed. Another tab may have signed in to a different account since.
 - **Cookies are never cleared.** A late answer could otherwise sign out a newer session. Signing out deletes the row.
@@ -117,7 +124,7 @@ These steps are the owner's, in this order. Each changes production.
    - Add `trimix-blender.com` as an authorized domain, and check that the app name on the sign-in screen suits all three apps.
 4. **Apple,** in Choptima's developer team: create Services ID `com.trimixblender.barefootblender.web` with domain `trimix-blender.com` and return URL `https://trimix-blender.com/api/auth/apple/callback`. In another team, Apple would give the same person a different ID.
 5. **Secret:** `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
-6. **Migrations,** before the deploy that turns this on: `npx wrangler d1 migrations apply barefoot --remote`. It must list only `0001_blender_versions.sql` and `0002_blender_native_sign_ins.sql`. To have each deploy apply new ones, change the deploy command in Cloudflare to `npx wrangler d1 migrations apply barefoot --remote && npx wrangler deploy`. Its build token then needs permission to edit D1.
+6. **Migrations,** before the deploy that turns this on: `npx wrangler d1 migrations apply barefoot --remote`. Choptima's migrations up to `0006_shared_settings_and_email.sql` must be in first. It must list only files of this repository. `0003_blender_native_sign_in_email.sql` must be in before the version that asks for the email address is deployed, or sign-in from the apps fails. To have each deploy apply new ones, change the deploy command in Cloudflare to `npx wrangler d1 migrations apply barefoot --remote && npx wrangler deploy`. Its build token then needs permission to edit D1.
 7. **Privacy page:** read it, and set its effective date to the day it goes live.
 8. **Merge.** Then sign in on two devices, and check that a gas travels both ways and that a deletion does too.
 9. **The apps:** try both providers on real phones, update the App Store and Google Play privacy answers, and release new versions.

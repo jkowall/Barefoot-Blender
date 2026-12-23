@@ -51,6 +51,10 @@
   font-weight: 600;
 }
 
+.account-address {
+  overflow-wrap: anywhere;
+}
+
 .account-state {
   margin-left: auto;
   color: var(--bf-text-muted);

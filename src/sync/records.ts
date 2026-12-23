@@ -235,7 +235,7 @@ export const isAppearanceHere = (set: RecordSet): boolean => set.records[keyOf("
 export const keepAppearanceHere = (set: RecordSet, here: boolean, now: number): RecordSet => {
   const next = change(set, [{ kind: "setting", id: "appearance", value: settingValue(set, "appearance") }], now);
   const key = keyOf("setting", "appearance");
-  const { hlc, value } = next.records[key] as SyncRecord;
+  const { hlc, value } = next.records[key];
   const sent = set.pairing === undefined ? {} : { sent: sentMark(key, set.pairing.id) };
   return { ...next, records: { ...next.records, [key]: { hlc, value, ...(here ? { here } : sent) } } };
 };
@@ -464,9 +464,8 @@ const takeShared = (set: RecordSet, sent: readonly SentSetting[], stored: readon
     const theirs = stored?.find((it) => it.name === name);
     if (theirs === undefined) {
       if (record === undefined || isNewer) continue;
-      const { sent: _, ...unsent } = record;
       // A server from before shared settings keeps none, so there is nothing to wait for.
-      records[key] = stored === undefined ? { ...record, sent: mark } : unsent;
+      records[key] = { ...record, sent: stored === undefined ? mark : undefined };
       continue;
     }
     const at = record === undefined ? -1 : (stampMs(record.hlc) ?? 0);

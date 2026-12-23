@@ -2,13 +2,14 @@
 
 Sync copies a person's settings, custom gases, and blend history between their own devices. It is on for the website (`SYNC_ENABLED` in `wrangler.jsonc`) and in the apps. It needs accounts to be on ([backend.md](backend.md)).
 
-The server keeps versions of records and decides nothing. Every device merges what it pulls, and all end the same whatever order the versions arrive in.
+For Blender's own records the server keeps versions and decides nothing. Every device merges what it pulls, and all end the same whatever order the versions arrive in.
 
 ## What Syncs
 
 | Record | Merged as |
 | --- | --- |
-| Each setting: name, appearance, training mode, units, gas model, PPO2 limits, oxygen is narcotic, prices | One value each |
+| Name, appearance, and units | One value each, for all Barefoot apps (see Global Settings) |
+| Each of Blender's own settings: training mode, gas model, PPO2 limits, oxygen is narcotic, prices | One value each |
 | Tank defaults: size and rated pressure | One value. A size from one device with a pressure from another is a tank nobody has |
 | Each custom gas: name, O2, He | One value, so no mix appears that nobody entered |
 | Each blend history entry | One value. Only its analyzed mix can change after it is made |
@@ -28,6 +29,18 @@ Every setting syncs (Jonah, 2026-12-23). These stay on the device: the safety ac
    - Versions 1.3.0 to 1.5.0 keep the old value until the person takes the new one.
    - Nothing is sent or applied while Settings is open, because a value may be half typed. A record changed there is marked `typing` until Settings closes, so another tab does not send it either.
 7. **What can't be used is held, counted, and shown:** a value that fails its check, one from a newer version, or one dated more than a day ahead. Held records are tried again at each start and sync.
+
+## Global Settings
+
+Name, appearance (`theme`), and units belong to the account and not to Blender: Choptima and Planner use the same ones. They travel in the same call, as `shared`, and are kept in `account_settings`, which is Choptima's table. The names, values and rules are agreed between the three projects, so change none here alone. The names and values are in `src/sync/transport.ts`.
+
+- **The server decides here.** It takes a change only when its time is later than what is stored, counts a time in the future as now, and answers with everything that is stored. The device uses that answer, except over a change made while the call ran.
+- **A clock that is behind** loses nothing: a change is sent with the later of the device's time and one millisecond after the last time it has seen.
+- **On joining,** a device sends only what the person set. A setting with no known time is sent with time 0 and gives way to any that has one.
+- **Unknown names and values** come from a newer version of some app. They are ignored, and never overwritten or deleted because of that.
+- **"Only on this device"** (`here` on the appearance's record) keeps it from being sent or replaced. Turning it off takes the account's.
+- **Versions 1.3.0 to 1.5.0** sent the units as records of Blender's. Those are ignored now, and a device that updates sends its own once more, as shared ones.
+- The email address and the choice about being emailed also belong to the account, but not to sync: they exist from sign-in ([backend.md](backend.md)).
 
 ## Storage
 
@@ -68,7 +81,7 @@ A device syncs at start, 5 seconds after a change, when it returns to view or on
 
 ## Adding a Setting
 
-Add it to `SETTINGS` in `src/sync/values.ts`, with its default and its check. An older version of the app holds a setting it doesn't know and tells the person to update. If two values are only right together, make them one entry.
+Add it to `SETTINGS` in `src/sync/values.ts`, with its default and its check. One that other Barefoot apps have too gets a `shared` name, once the other projects agree. An older version of the app holds a setting it doesn't know and tells the person to update. If two values are only right together, make them one entry.
 
 ## Trying It Locally
 

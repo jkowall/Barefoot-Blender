@@ -11,7 +11,7 @@ export const SYNC = {
   signInNote: "Signing in by itself copies nothing. Once signed in, you choose whether to sync this device.",
   accountHolds: "Once you start syncing, the account also holds copies of your settings, the name you entered, your gases, and your blend history.",
   offer:
-    "Syncing copies all your settings, the name you entered, custom gases, and blend history to your account on the server, and brings the account's to this device. The numbers in each tab stay on this device.",
+    "Syncing copies all your settings, the name you entered, custom gases, and blend history to your account on the server, and brings the account's to this device. Your name, appearance, and units are then the same in every Barefoot app that syncs. The numbers in each tab stay on this device.",
   offerDeletes:
     "Sync is not a backup. A gas or a blend deleted on one device is deleted on every device that syncs, and on the server. The history shows the 30 newest blends from all your devices.",
   start: "Start syncing this device",
@@ -42,7 +42,11 @@ export const SYNC = {
   unsentTitle: "Not sent to your other devices",
   unsentReasons: { "too-large": "Too large to send", invalid: "Has a value the app cannot sync" },
   unsentKinds: { setting: "Setting", gas: "Gas", blend: "Blend" } as Readonly<Record<string, string>>,
-  changedTitle: "Settings changed on another device",
+  globalNote:
+    "Your name, appearance, and units are the same in every Barefoot app you sync with one account. Your email and whether we email you are in the menu, under Account.",
+  appearanceHere: "Only on this device",
+  appearanceHereNote: "This device keeps its own appearance, such as Sunlight on a boat. When you turn this off, it takes the one from your account.",
+  changedTitle: "Settings changed on another device or in another app",
   changedBody:
     "This device uses them now. Pressures and depths you have entered were converted to any new unit. A blend plan on screen may need calculating again.",
   changedLine: (label: string, from: string, to: string) => `${label}: ${from} to ${to}`,
