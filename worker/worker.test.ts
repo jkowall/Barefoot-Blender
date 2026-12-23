@@ -23,6 +23,8 @@ let nextGoogleToken: () => Promise<string>;
 /** When set, the fake Google token endpoint throws this instead of answering. */
 let tokenEndpointFailure: Error | null;
 let tokenRequests: URLSearchParams[];
+/** What the provider says about the email address in the tokens signed from now on. */
+let emailClaims: Record<string, unknown>;
 
 function makeEnv(overrides: Partial<Env> = {}): Env {
   return {
@@ -124,7 +126,7 @@ class Browser {
 }
 
 function idClaims(iss: string, aud: string, sub: string, nonce: string): Record<string, unknown> {
-  return { iss, aud, sub, nonce, iat: clock / 1000, exp: clock / 1000 + 600 };
+  return { iss, aud, sub, nonce, iat: clock / 1000, exp: clock / 1000 + 600, ...emailClaims };
 }
 
 function outcome(response: Response): string | null {
@@ -136,6 +138,7 @@ beforeEach(async () => {
   db = createTestD1();
   clock = START;
   tokenRequests = [];
+  emailClaims = {};
   tokenEndpointFailure = null;
   google = await createTestProvider("g1");
   apple = await createTestProvider("a1");
@@ -234,11 +237,11 @@ describe("routing and switches", () => {
 });
 
 describe("Google sign-in", () => {
-  it("sends the user to Google with PKCE, state, nonce, and no profile scope", async () => {
+  it("sends the user to Google with PKCE, state, nonce, and asks for the email address and no name", async () => {
     const start = await new Browser().request("/api/auth/google/start");
     const url = new URL(start.headers.get("location")!);
     expect(url.origin + url.pathname).toBe(GOOGLE.authorizeUrl);
-    expect(url.searchParams.get("scope")).toBe("openid");
+    expect(url.searchParams.get("scope")).toBe("openid email");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/google/callback`);
     expect(start.headers.get("set-cookie")).toMatch(/^__Host-blender_oauth=.*Secure; HttpOnly; SameSite=Lax/);
@@ -382,11 +385,11 @@ describe("Google sign-in", () => {
 });
 
 describe("Sign in with Apple", () => {
-  it("uses form_post and asks for no name or email", async () => {
+  it("uses form_post and asks for the email address and no name", async () => {
     const start = await new Browser().request("/api/auth/apple/start");
     const url = new URL(start.headers.get("location")!);
     expect(url.searchParams.get("response_mode")).toBe("form_post");
-    expect(url.searchParams.has("scope")).toBe(false);
+    expect(url.searchParams.get("scope")).toBe("email");
   });
 
   it("signs in from Apple's cross-site POST", async () => {
@@ -598,8 +601,10 @@ describe("sessions and account deletion", () => {
         .prepare(`INSERT INTO ${table} (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES (?, 'settings', 'r1', '1', 'd1', 0, '{}', 0)`)
         .run(accountId);
     }
+    db.raw.prepare("INSERT INTO account_settings (user_id, name, value, changed_at, app) VALUES (?, 'name', '\"Ana\"', 1, 'choptima')").run(accountId);
+    db.raw.prepare("INSERT INTO email_choices (user_id, wanted, chosen, created_at, app, wording) VALUES (?, 1, 0, 1, 'planner', '1')").run(accountId);
     expect((await browser.write("/api/account", "DELETE")).status).toBe(200);
-    for (const table of ["users", "identities", "sessions", "blender_versions", "record_versions", "oauth_transactions"]) {
+    for (const table of ["users", "identities", "sessions", "blender_versions", "record_versions", "oauth_transactions", "account_settings", "email_choices"]) {
       expect(db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()).toEqual({ n: 0 });
     }
     // The cookie stays, and names nothing.
@@ -983,6 +988,17 @@ describe("sign-in from the iOS and Android apps", () => {
     expect(count("blender_native_sign_ins")).toBe(0);
   });
 
+  it("keeps the email address until the app redeems its code, and then on the account", async () => {
+    emailClaims = { email: "ana@example.com", email_verified: true };
+    const code = (await throughBrowser("google", "g-sub")).get("code");
+    expect(count("identities")).toBe(0);
+    const { token } = await redeem(code);
+    expect((await app("/api/auth/session", "GET", token as string)).body).toMatchObject({
+      emails: [{ provider: "google", address: "ana@example.com", verified: true, relay: false }],
+      contact: "google",
+    });
+  });
+
   it("reaches the account the website made", async () => {
     const browser = new Browser();
     await browser.signInWithApple("a-sub");
@@ -1170,6 +1186,46 @@ describe("sync", () => {
     expect((await sync(laptop, [], "laptop", pulled.cursor)).changes).toEqual([]);
   });
 
+  describe("of the settings every Barefoot app shares", () => {
+    const shared = async (browser: Browser, changes?: unknown): Promise<Response> => call(browser, { deviceId: "d1", cursor: 0, shared: changes });
+    const settings = async (browser: Browser, changes?: unknown): Promise<unknown> => ((await (await shared(browser, changes)).json()) as SyncPage).shared;
+
+    it("keeps the newest change of each, answers with what is stored, and takes no time from the future", async () => {
+      const [phone, laptop] = [await signedIn(), await signedIn()];
+      expect(await settings(phone, [{ name: "units.pressure", value: "bar", changedAt: 0 }, { name: "name", value: "Ana", changedAt: 20 }])).toEqual([
+        { name: "name", value: "Ana", changedAt: 20 },
+        { name: "units.pressure", value: "bar", changedAt: 0 },
+      ]);
+      // As old, older, and newer.
+      expect(await settings(laptop, [{ name: "units.pressure", value: "psi", changedAt: 0 }, { name: "name", value: "Bo", changedAt: 19 }])).toEqual(await settings(phone));
+      expect(await settings(laptop, [{ name: "name", value: null, changedAt: clock + 9e9 }])).toContainEqual({ name: "name", value: null, changedAt: clock });
+      expect(await settings(await signedIn("someone-else"))).toEqual([]);
+    });
+
+    it("refuses a name or value outside the agreed ones, and stores nothing of that call", async () => {
+      const browser = await signedIn();
+      const good = { name: "theme", value: "dark", changedAt: 1 };
+      for (const bad of [
+        { ...good, name: "email.provider", value: "google" },
+        { ...good, name: "toString" },
+        { ...good, value: "neon" },
+        { ...good, value: 1 },
+        { ...good, changedAt: -1 },
+        { ...good, name: "name", value: "a".repeat(81) },
+        { ...good, name: "name", value: " Ana" },
+      ]) {
+        expect((await shared(browser, [good, bad])).status).toBe(400);
+      }
+      expect(await settings(browser)).toEqual([]);
+    });
+
+    it("passes on what only another app knows", async () => {
+      const browser = await signedIn();
+      db.raw.prepare("INSERT INTO account_settings (user_id, name, value, changed_at, app) VALUES (?, 'units.new', '{\"a\":1}', 5, 'planner')").run(await accountId(browser));
+      expect(await settings(browser)).toEqual([{ name: "units.new", value: { a: 1 }, changedAt: 5 }]);
+    });
+  });
+
   it("keeps each account's records apart", async () => {
     await sync(await signedIn("them"), [gasChange("secret", "1")]);
     expect((await sync(await signedIn("me"), [])).changes).toEqual([]);
@@ -1330,6 +1386,74 @@ describe("the address that opens the apps", () => {
   });
 });
 
+describe("the email address", () => {
+  type Emails = { emails: { provider: string; address: string; relay: boolean }[]; contact: string | null; emailChoice: unknown };
+  const emailsOf = async (browser: Browser): Promise<Emails> => (await (await browser.request("/api/auth/session")).json()) as Emails;
+  const post = async (browser: Browser, path: string, body: unknown, shown?: string): Promise<Response> =>
+    browser.request(path, { method: "POST", body: JSON.stringify(body), headers: { [SESSION_HEADER]: shown ?? (await browser.sessionId()) } });
+
+  it("comes with a sign-in, changes with a later one, and stays when a later one brings none", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    expect(await emailsOf(browser)).toMatchObject({ emails: [], contact: null });
+    for (const [claims, address] of [
+      [{ email: "old@example.com", email_verified: true }, "old@example.com"],
+      [{ email: "new@example.com", email_verified: "true" }, "new@example.com"],
+      [{}, "new@example.com"],
+      [{ email: "not an address" }, "new@example.com"],
+    ] as const) {
+      emailClaims = claims;
+      await browser.signInWithGoogle("g-sub");
+      expect((await emailsOf(browser)).emails).toMatchObject([{ provider: "google", address, verified: true }]);
+    }
+  });
+
+  it("never joins two accounts", async () => {
+    emailClaims = { email: "ana@example.com", email_verified: true };
+    await new Browser().signInWithGoogle("g-sub");
+    await new Browser().signInWithApple("a-sub");
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM users").get()).toEqual({ n: 2 });
+  });
+
+  it("is the first sign-in's, until another is picked, and goes with its sign-in method", async () => {
+    const browser = new Browser();
+    emailClaims = { email: "ana@example.com", email_verified: true };
+    await browser.signInWithGoogle("g-sub");
+    expect((await post(browser, "/api/account/contact", { provider: "apple" })).status).toBe(400);
+    clock += 1000;
+    emailClaims = { email: "x1@privaterelay.appleid.com", email_verified: "true", is_private_email: "true" };
+    await browser.signInWithApple("a-sub", true);
+    expect(await emailsOf(browser)).toMatchObject({ emails: [{ relay: false }, { provider: "apple", relay: true }], contact: "google" });
+    expect((await post(browser, "/api/account/contact", { provider: "apple" }, "another")).status).toBe(409);
+    expect(await (await post(browser, "/api/account/contact", { provider: "apple" })).json()).toMatchObject({ contact: "apple" });
+    expect((await browser.write("/api/account/identities/apple", "DELETE")).status).toBe(200);
+    expect(await emailsOf(browser)).toMatchObject({ emails: [{ provider: "google" }], contact: "google" });
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM account_settings").get()).toEqual({ n: 0 });
+    // The last method stays, and what was picked with it.
+    await post(browser, "/api/account/contact", { provider: "google" });
+    expect((await browser.write("/api/account/identities/google", "DELETE")).status).toBe(409);
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM account_settings").get()).toEqual({ n: 1 });
+  });
+
+  it("has a choice about being emailed, which the default never overrides", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    expect((await emailsOf(browser)).emailChoice).toBeNull();
+    const choose = async (wanted: boolean, chosen: boolean): Promise<unknown> =>
+      ((await (await post(browser, "/api/account/email-choice", { wanted, chosen, wording: "blender-1" })).json()) as Emails).emailChoice;
+    expect(await choose(true, false)).toEqual({ wanted: true, chosen: false });
+    expect(await choose(false, true)).toEqual({ wanted: false, chosen: true });
+    expect(await choose(true, false)).toEqual({ wanted: false, chosen: true });
+    expect(db.raw.prepare("SELECT wanted, chosen, created_at, app, wording FROM email_choices ORDER BY seq").all()).toEqual([
+      { wanted: 1, chosen: 0, created_at: clock, app: "blender", wording: "blender-1" },
+      { wanted: 0, chosen: 1, created_at: clock, app: "blender", wording: "blender-1" },
+    ]);
+    for (const body of [null, {}, { wanted: 1, chosen: true, wording: "1" }, { wanted: true, chosen: true, wording: "" }]) {
+      expect((await post(browser, "/api/account/email-choice", body)).status).toBe(400);
+    }
+  });
+});
+
 describe("the shared database", () => {
   it("never names another app's sync table, and creates only its own", () => {
     const read = (dir: string, wanted: (name: string) => boolean): string =>
@@ -1339,6 +1463,6 @@ describe("the shared database", () => {
     expect(source).not.toMatch(/record_versions|planner_versions/);
     const statements = read(join(import.meta.dirname, "..", "migrations"), (name) => name.endsWith(".sql")).replace(/^--.*$/gm, "");
     expect(statements.match(/CREATE TABLE \w+/g)).toEqual(["CREATE TABLE blender_versions", "CREATE TABLE blender_native_sign_ins"]);
-    expect(statements).not.toMatch(/ALTER|DROP/i);
+    expect(statements.match(/ALTER TABLE (?!blender_)|DROP/gi)).toBeNull();
   });
 });

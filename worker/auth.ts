@@ -11,6 +11,8 @@
  * GET    /api/account/sessions              this account's sessions
  * DELETE /api/account/sessions/:id          end one session
  * DELETE /api/account/identities/:provider  unlink a provider, if another stays linked
+ * POST   /api/account/email-choice          whether the person wants to be emailed
+ * POST   /api/account/contact               which provider's address to use for that
  * DELETE /api/account                       delete the Barefoot account, for all three apps, and everything synced to it
  *
  * Every write that ends or changes a session or the account names the session it was meant for in
@@ -40,8 +42,9 @@
 import type { Env, RateLimit } from "./env";
 import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
 import { API_HEADERS, error, hostCookie, isSameOrigin, json, readBearer, readCookie, readJson, readLimitedText, redirect } from "./http";
-import { NATIVE_STATE, issueNativeCode, nativeChallenge, redeemNativeCode, rememberNativeStart, returnPage } from "./native";
+import { NATIVE_STATE, issueNativeCode, nativeChallenge, redeemNativeCode, rememberNativeStart, returnPage, type VerifiedIdentity } from "./native";
 import { appleIdentity, authorizeUrl, clientId, googleIdentity, isProviderName, type ProviderName } from "./providers";
+import { accountEmails, addEmailChoice, emailFrom, forgetPicked, rememberEmail, storingShared } from "./shared";
 import { createSession, currentSession, isFresh, sessionCookie, type Session } from "./sessions";
 
 export interface Deps {
@@ -59,6 +62,7 @@ const TRANSACTION_TTL_MS = 600_000;
 /** Apple's form post: an ID token, a code, the state, and on first sign-in a small user object. */
 const MAX_APPLE_FORM_BYTES = 16_384;
 const MAX_NATIVE_BODY_BYTES = 1_024;
+const MAX_ACCOUNT_BODY_BYTES = 1_024;
 /**
  * Starts the state of a confirmation, before the hash of the session's ID and a dot. The hash, because the
  * provider sees the state. It is there and
@@ -258,13 +262,14 @@ interface Finished {
  * Replaces the session with a new one, when the identity that signed in is one of its account's.
  * `idHash` is the hash of the session's ID.
  */
-async function confirm(env: Env, provider: ProviderName, subject: string, idHash: string, now: number): Promise<Finished> {
+async function confirm(env: Env, { provider, subject, email }: VerifiedIdentity, idHash: string, now: number): Promise<Finished> {
   const userId = await identityOwner(env, provider, subject);
   const { results } = await env.DB.prepare("SELECT id FROM sessions WHERE user_id = ? AND expires_at > ?")
     .bind(userId, now)
     .all<{ id: string }>();
   for (const { id } of results) {
     if (userId === null || (await sha256Base64Url(id)) !== idHash) continue;
+    await rememberEmail(env, provider, subject, email);
     const { token } = await createSession(env, userId, now);
     await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(id).run();
     return { outcome: "confirmed", token };
@@ -283,8 +288,9 @@ interface Purpose {
  * Inserts never fail on a race: they ignore a conflict, and the outcome is read back from what was
  * stored.
  */
-async function finish(env: Env, provider: ProviderName, subject: string, { link: linkSessionId, confirm: confirmHash }: Purpose, now: number): Promise<Finished> {
-  if (confirmHash !== null) return confirm(env, provider, subject, confirmHash, now);
+async function finish(env: Env, identity: VerifiedIdentity, { link: linkSessionId, confirm: confirmHash }: Purpose, now: number): Promise<Finished> {
+  const { provider, subject, email } = identity;
+  if (confirmHash !== null) return confirm(env, identity, confirmHash, now);
   if (linkSessionId !== null) {
     // The session that started the link must still be signed in. Apple's cross-site POST carries no
     // session cookie, so the session is checked by the ID the transaction recorded.
@@ -297,7 +303,10 @@ async function finish(env: Env, provider: ProviderName, subject: string, { link:
       .bind(provider, subject, userId, now)
       .run();
     const owner = await identityOwner(env, provider, subject);
-    if (owner === userId) return { outcome: "linked" };
+    if (owner === userId) {
+      await rememberEmail(env, provider, subject, email);
+      return { outcome: "linked" };
+    }
     // Not stored: either another account owns this identity, or this account already has
     // another identity from the same provider (one per provider).
     return { outcome: owner !== null ? "identity-in-use" : "provider-already-linked" };
@@ -315,6 +324,7 @@ async function finish(env: Env, provider: ProviderName, subject: string, { link:
     if (userId !== newUserId) await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(newUserId).run();
     if (userId === null) return { outcome: "failed" };
   }
+  await rememberEmail(env, provider, subject, email);
   const { token } = await createSession(env, userId, now);
   return { outcome: "signed-in", token };
 }
@@ -323,9 +333,9 @@ async function finish(env: Env, provider: ProviderName, subject: string, { link:
  * `finish`, for when the database fails part way: a write may have been stored although its answer
  * was lost, so the app must not be told that nothing changed.
  */
-async function finishSafely(env: Env, provider: ProviderName, subject: string, purpose: Purpose, now: number): Promise<Finished> {
+async function finishSafely(env: Env, identity: VerifiedIdentity, purpose: Purpose, now: number): Promise<Finished> {
   try {
-    return await finish(env, provider, subject, purpose, now);
+    return await finish(env, identity, purpose, now);
   } catch (cause) {
     logFailure(cause);
     return { outcome: "uncertain" };
@@ -333,10 +343,10 @@ async function finishSafely(env: Env, provider: ProviderName, subject: string, p
 }
 
 /** Ends a callback whose identity is verified: an app gets a code for it, and the website its session. */
-async function settle(env: Env, provider: ProviderName, subject: string, transaction: TransactionRow, now: number): Promise<Response> {
+async function settle(env: Env, identity: VerifiedIdentity, transaction: TransactionRow, now: number): Promise<Response> {
   if (transaction.state.startsWith(NATIVE_STATE)) {
     try {
-      const code = await issueNativeCode(env, transaction.id_hash, provider, subject);
+      const code = await issueNativeCode(env, transaction.id_hash, identity);
       return returnPage(env, code === null ? { outcome: "expired" } : { code });
     } catch (cause) {
       logFailure(cause);
@@ -345,7 +355,7 @@ async function settle(env: Env, provider: ProviderName, subject: string, transac
   }
   const { state, link_session_id: link } = transaction;
   const confirming = state.startsWith(CONFIRM_STATE) ? state.slice(CONFIRM_STATE.length, state.lastIndexOf(".")) : null;
-  const { outcome, token } = await finishSafely(env, provider, subject, { link, confirm: confirming }, now);
+  const { outcome, token } = await finishSafely(env, identity, { link, confirm: confirming }, now);
   return backToApp(env, outcome, token === undefined ? [] : [sessionCookie(token)]);
 }
 
@@ -370,7 +380,7 @@ async function redeemNative(request: Request, env: Env, deps: Deps): Promise<Res
     if (!names(shown, session)) return json({ outcome: "session-changed" });
     if (confirming === null && !isFresh(session, now)) return json({ outcome: "confirm-first" });
   }
-  return json(await finishSafely(env, identity.provider, identity.subject, { link: body.link, confirm: confirming === null ? null : await sha256Base64Url(confirming) }, now));
+  return json(await finishSafely(env, identity, { link: body.link, confirm: confirming === null ? null : await sha256Base64Url(confirming) }, now));
 }
 
 async function googleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
@@ -388,7 +398,7 @@ async function googleCallback(request: Request, env: Env, deps: Deps): Promise<R
     logRefusal("google", result.reason);
     return endCallback(env, state, "failed");
   }
-  return settle(env, "google", result.subject, transaction, now);
+  return settle(env, { provider: "google", subject: result.subject, email: emailFrom(result.claims) }, transaction, now);
 }
 
 async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
@@ -412,7 +422,7 @@ async function appleCallback(request: Request, env: Env, deps: Deps): Promise<Re
       logRefusal("apple", result.reason);
       return endCallback(env, state, "failed");
     }
-    return settle(env, "apple", result.subject, transaction, now);
+    return settle(env, { provider: "apple", subject: result.subject, email: emailFrom(result.claims) }, transaction, now);
   });
 }
 
@@ -438,6 +448,8 @@ async function deleteAccount(env: Env, session: Session): Promise<Response> {
     env.DB.prepare(
       "DELETE FROM blender_native_sign_ins WHERE EXISTS (SELECT 1 FROM identities WHERE user_id = ? AND provider = blender_native_sign_ins.provider AND subject = blender_native_sign_ins.subject)",
     ).bind(id),
+    env.DB.prepare("DELETE FROM account_settings WHERE user_id = ?").bind(id),
+    env.DB.prepare("DELETE FROM email_choices WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM oauth_transactions WHERE link_session_id IN (SELECT id FROM sessions WHERE user_id = ?)").bind(id),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
     env.DB.prepare("DELETE FROM identities WHERE user_id = ?").bind(id),
@@ -484,7 +496,14 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
 
   if (area === "auth" && first === "session" && second === undefined && method === "GET") {
     if (session === null) return json({ signedIn: false });
-    return json({ signedIn: true, sessionId: session.id, accountId: session.userId, confirmed: isFresh(session, now), providers: await providersOf(env, session.userId) });
+    return json({
+      signedIn: true,
+      sessionId: session.id,
+      accountId: session.userId,
+      confirmed: isFresh(session, now),
+      providers: await providersOf(env, session.userId),
+      ...(await accountEmails(env, session.userId)),
+    });
   }
   if (area === "auth" && first === "signout" && second === undefined && method === "POST") {
     // With no session there is nothing to end, so the header is not needed.
@@ -523,14 +542,33 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
   if (first === "identities" && second !== undefined && isProviderName(second) && method === "DELETE") {
     // The last sign-in method cannot be removed; deleting the account is the way out. The count is
     // part of the DELETE, so two unlinks racing cannot remove both.
-    const { meta } = await env.DB.prepare(
-      "DELETE FROM identities WHERE user_id = ? AND provider = ? AND (SELECT COUNT(*) FROM identities WHERE user_id = ?) > 1",
-    )
-      .bind(session.userId, second, session.userId)
-      .run();
+    // Its email address goes with it.
+    const [unlinked] = await env.DB.batch([
+      env.DB.prepare("DELETE FROM identities WHERE user_id = ? AND provider = ? AND (SELECT COUNT(*) FROM identities WHERE user_id = ?) > 1").bind(
+        session.userId,
+        second,
+        session.userId,
+      ),
+      forgetPicked(env, session.userId, second),
+    ]);
     const providers = await providersOf(env, session.userId);
-    if (meta.changes === 0) return error(providers.includes(second) ? 409 : 404, providers.includes(second) ? "last-identity" : "not-found");
+    if (unlinked?.meta.changes === 0) return error(providers.includes(second) ? 409 : 404, providers.includes(second) ? "last-identity" : "not-found");
     return json({ providers });
+  }
+  if (first === "email-choice" && second === undefined && method === "POST") {
+    const body = (await readJson(request, MAX_ACCOUNT_BODY_BYTES)) as { wanted?: unknown; chosen?: unknown; wording?: unknown } | null;
+    if (typeof body?.wanted !== "boolean" || typeof body.chosen !== "boolean" || typeof body.wording !== "string") return error(400, "invalid");
+    if (!/^[a-z0-9.-]{1,40}$/.test(body.wording)) return error(400, "invalid");
+    await addEmailChoice(env, session.userId, { wanted: body.wanted, chosen: body.chosen, wording: body.wording }, now);
+    return json(await accountEmails(env, session.userId));
+  }
+  if (first === "contact" && second === undefined && method === "POST") {
+    const body = (await readJson(request, MAX_ACCOUNT_BODY_BYTES)) as { provider?: unknown } | null;
+    const { emails } = await accountEmails(env, session.userId);
+    const picked = emails.find(({ provider }) => provider === body?.provider);
+    if (picked === undefined) return error(400, "invalid");
+    await env.DB.batch(storingShared(env, session.userId, [{ name: "email.provider", value: picked.provider, changedAt: now }], now));
+    return json(await accountEmails(env, session.userId));
   }
   return error(404, "not-found");
 }
