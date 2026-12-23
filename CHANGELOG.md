@@ -5,6 +5,7 @@
 ### Added
 
 - **Metric Tanks**: With pressure in bar, tanks are entered by water volume in liters and rated pressure in bar, such as 12 L at 232 bar, in Settings, the calculators, and Tank Conversion. Changing the rated pressure keeps the water volume. PSI mode is unchanged, and saved and synced tanks stay the same in either unit.
+- **Analyzed Mix**: Each blend in Blend History has a Record analysis button for the O2 and helium you measured in the tank. The blend then shows the analyzed mix with its maximum depth at your Max PPO2 and its contingency depth. Helium can stay empty if you did not measure it. The reading syncs with the blend. Version 1.4.0 or earlier on another device keeps the reading but does not show it.
 
 ### Changed
 

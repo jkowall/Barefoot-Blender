@@ -27,10 +27,17 @@ export const historyChanges = (
   if (after === before) return [];
   // Removing the last entry shown leaves an empty list too, and is not this.
   if (after === CLEARED_HISTORY) return [{ kind: "blend", clear: true }];
-  const known = new Set(before.map(({ id }) => id));
-  const added = after.filter(({ id }) => !known.has(id));
+  const known = new Map(before.map((entry) => [entry.id, entry]));
+  // New ones, and those whose analysis changed.
+  const written = after
+    .filter((entry) => {
+      const earlier = known.get(entry.id);
+      return earlier !== entry && canonical(earlier) !== canonical(entry);
+    })
+    .reverse()
+    .map(({ id, ...value }): LocalChange => ({ kind: "blend", id, value }));
   // The oldest entry makes room for a new one. That is no deletion.
-  if (added.length > 0) return added.reverse().map(({ id, ...value }) => ({ kind: "blend", id, value }));
+  if (after.some(({ id }) => !known.has(id))) return written;
   const kept = new Set(after.map(({ id }) => id));
-  return [...known].filter((id) => !kept.has(id)).map((id) => ({ kind: "blend", id, deleted: true }));
+  return [...written, ...[...known.keys()].filter((id) => !kept.has(id)).map((id): LocalChange => ({ kind: "blend", id, deleted: true }))];
 };

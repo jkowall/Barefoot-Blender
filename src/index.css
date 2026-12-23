@@ -502,6 +502,11 @@
   gap: var(--bf-space-2);
 }
 
+.analyzed-mix {
+  display: grid;
+  gap: var(--bf-space-2);
+}
+
 .history-list {
   display: grid;
   gap: var(--bf-space-3);

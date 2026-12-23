@@ -225,6 +225,43 @@ describe("the history", () => {
     const again = await openApp();
     expect(again.session.getState().standardBlendHistory.map(({ id }) => id)).toEqual(["after"]);
   });
+
+  test("keeps a blend in its place when its analysis is recorded, and sends it again", async () => {
+    const { session, read } = await openApp();
+    session.getState().addStandardBlendHistory(entry("a", "2026-12-20T10:00:00.000Z"));
+    session.getState().addStandardBlendHistory(entry("b", "2026-12-20T11:00:00.000Z"));
+    const added = read().records["blend/a"].hlc;
+    session.getState().setStandardBlendAnalysis("a", { o2: 18.2, he: 44.6 });
+    const shown = session.getState().standardBlendHistory;
+    expect(shown.map(({ id, analysis }) => [id, analysis])).toEqual([["b", undefined], ["a", { o2: 18.2, he: 44.6 }]]);
+    expect(shown[1]).not.toHaveProperty("made");
+    expect(read().records["blend/a"].hlc > added).toBe(true);
+    expect(read().records["blend/a"].value).toMatchObject({ made: added, analysis: { o2: 18.2, he: 44.6 } });
+    session.getState().setStandardBlendAnalysis("a", undefined);
+    expect(read().records["blend/a"].value).not.toHaveProperty("analysis");
+    expect((await openApp()).session.getState().standardBlendHistory.map(({ id }) => id)).toEqual(["b", "a"]);
+  });
+
+  test("keeps the place of a blend added and analyzed while sync was off", async () => {
+    store();
+    await openApp();
+    vi.useFakeTimers({ now: Date.now() + 60_000 });
+    try {
+      vi.resetModules();
+      const session = (await import("../state/session")).useSessionStore;
+      (await import("./whileOff")).listChangesWhileOff();
+      session.getState().addStandardBlendHistory(entry("first", "2026-12-21T10:00:00.000Z"));
+      vi.advanceTimersByTime(1000);
+      session.getState().addStandardBlendHistory(entry("second", "2026-12-21T11:00:00.000Z"));
+      vi.advanceTimersByTime(1000);
+      session.getState().setStandardBlendAnalysis("first", { o2: 18 });
+      vi.advanceTimersByTime(1000);
+      const history = (await openApp()).session.getState().standardBlendHistory;
+      expect(history.slice(0, 2).map(({ id, analysis }) => [id, analysis])).toEqual([["second", undefined], ["first", { o2: 18 }]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 test("a change made while sync was off keeps its own time", async () => {
