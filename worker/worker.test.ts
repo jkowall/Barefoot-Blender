@@ -1195,7 +1195,7 @@ describe("the address that opens the apps", () => {
   it("names the owner's app to each system, for the return address only", async () => {
     const ios = await get(`${LINK}/.well-known/apple-app-site-association`);
     expect(ios.headers.get("content-type")).toContain("application/json");
-    expect(await ios.json()).toEqual({ applinks: { details: [{ appIDs: ["TEAM.app"], components: [{ "/": "/return" }] }] } });
+    expect(await ios.json()).toEqual({ applinks: { details: [{ appIDs: ["TEAM.app"], components: [{ "/": "/return" }] }] }, webcredentials: { apps: ["TEAM.app"] } });
     const [statement] = (await (await get(`${LINK}/.well-known/assetlinks.json`)).json()) as { relation: string[]; target: Record<string, unknown> }[];
     expect(statement.relation).toEqual(["delegate_permission/common.handle_all_urls"]);
     expect(statement.target).toMatchObject({ package_name: "com.trimixblender.barefootblender", sha256_cert_fingerprints: [KEY.toUpperCase()] });

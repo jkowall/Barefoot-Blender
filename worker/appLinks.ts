@@ -20,7 +20,11 @@ const fingerprints = (value: string | undefined): string[] =>
 
 export function routeAppLinks(env: Env, url: URL): Response {
   if (url.pathname === "/.well-known/apple-app-site-association" && env.APPLE_APP_ID) {
-    return json({ applinks: { details: [{ appIDs: [env.APPLE_APP_ID], components: [{ "/": RETURN_PATH }] }] } });
+    // Apple's sign-in window hands an https address back to the app only under `webcredentials`.
+    return json({
+      applinks: { details: [{ appIDs: [env.APPLE_APP_ID], components: [{ "/": RETURN_PATH }] }] },
+      webcredentials: { apps: [env.APPLE_APP_ID] },
+    });
   }
   if (url.pathname === "/.well-known/assetlinks.json") {
     const signers = fingerprints(env.ANDROID_SIGNERS);
