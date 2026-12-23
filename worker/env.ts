@@ -34,6 +34,7 @@ export interface Env {
   readonly DB: D1Database;
   /** Optional: absent in tests and local development without the binding. */
   readonly AUTH_LIMITER?: RateLimit;
+  readonly SYNC_LIMITER?: RateLimit;
   /** Optional, like AUTH_LIMITER. */
   readonly ACCOUNT_LIMITER?: RateLimit;
 
@@ -41,6 +42,8 @@ export interface Env {
   readonly APP_ORIGIN: string;
   /** "true" turns sign-in on. Anything else leaves every account endpoint answering 503. */
   readonly AUTH_ENABLED?: string;
+  /** "true" turns sync on, while sign-in is on too. */
+  readonly SYNC_ENABLED?: string;
   /** "true" also lets the iOS and Android apps sign in. See "Before the Apps" in docs/backend.md. */
   readonly NATIVE_AUTH_ENABLED?: string;
 

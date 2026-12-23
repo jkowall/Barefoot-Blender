@@ -1,6 +1,7 @@
 import { create, type StoreApi } from "zustand";
 import { persist } from "zustand/middleware";
-import type { FillCostBasis, MultiGasFillOrderMode } from "../utils/calculations";
+import { sharedStorage } from "./sharedStorage";
+import type { FillCostBasis, GasSelection, MultiGasFillOrderMode } from "../utils/calculations";
 
 export type StandardBlendStageKind = "helium" | "oxygen" | "topoff";
 export type StandardBlendStageTemperaturesF = Partial<Record<StandardBlendStageKind, number>>;
@@ -21,6 +22,8 @@ export type StandardBlendInput = {
   stageTemperaturesF?: StandardBlendStageTemperaturesF;
   stageTemperatureTouched?: StandardBlendStageTemperatureTouched;
   topGasId: string;
+  /** The selected top-off gas as it was, once the gas list no longer has that mix. topGasId then names it. */
+  keptGas?: GasSelection;
 };
 
 export type GasSourceInput = {
@@ -85,6 +88,8 @@ export type TopOffInput = {
   resultTemperatureF?: number;
   resultTemperatureTouched?: boolean;
   topGasId: string;
+  /** The selected top-off gas as it was, once the gas list no longer has that mix. topGasId then names it. */
+  keptGas?: GasSelection;
 };
 
 export type StandardBlendHistoryEntry = {
@@ -98,6 +103,9 @@ export type StandardBlendHistoryEntry = {
   targetHe: number;
   topGasId: string;
   topGasName: string;
+  /** The gas's mix. Absent from older entries. */
+  topGasO2?: number;
+  topGasHe?: number;
   tankSizeCuFt?: number;
   tankRatedPressurePsi?: number;
   startTemperatureF?: number;
@@ -128,6 +136,9 @@ export type SessionState = {
   setUtilities: (value: Partial<UtilityInputs>) => void;
   setTopOff: (value: TopOffInput) => void;
 };
+
+/** What clearing leaves, as one list of its own: sync tells it from removing the last entry shown. */
+export const CLEARED_HISTORY: StandardBlendHistoryEntry[] = [];
 
 type SessionSetter = StoreApi<SessionState>["setState"];
 
@@ -202,15 +213,19 @@ const sessionCreator = (set: SessionSetter): SessionState => ({
     set((state) => ({
       standardBlendHistory: state.standardBlendHistory.filter((entry) => entry.id !== id)
     })),
-  clearStandardBlendHistory: () => set({ standardBlendHistory: [] }),
+  clearStandardBlendHistory: () => set({ standardBlendHistory: CLEARED_HISTORY }),
   setMultiGas: (value) => set({ multiGas: value }),
   setUtilities: (value) =>
     set((state) => ({ utilities: { ...state.utilities, ...value } })),
   setTopOff: (value) => set({ topOff: value })
 });
 
+const storage = __SYNC__ ? sharedStorage<SessionState>() : undefined;
+
 export const useSessionStore = create<SessionState>()(
   persist(sessionCreator, {
-    name: "barefoot-blender-session"
+    name: "barefoot-blender-session",
+    ...(storage && { storage })
   })
 );
+storage?.startFrom(useSessionStore.getState());

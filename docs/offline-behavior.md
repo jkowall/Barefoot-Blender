@@ -18,6 +18,7 @@ Barefoot Blender is designed to provide full functionality without a network con
 
 ## Runtime Storage
 
+- With sync on (it is off for now), synced records are also in `barefoot-blender-records`. See [sync.md](sync.md).
 - The optional name (`barefoot-blender-profile`), user preferences, and recent inputs live in `localStorage` through Zustand persistence middleware.
 - This data remains accessible offline and survives reloads.
 

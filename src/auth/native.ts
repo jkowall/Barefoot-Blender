@@ -76,7 +76,7 @@ const readPending = async (): Promise<Pending | null> => {
  * `fetch` for the account client, through the phone's own networking: the app's pages are not on the
  * website's origin, and the API answers no other. A token the server no longer knows is forgotten.
  */
-export const nativeFetch: FetchLike = async (input, init) => {
+export const createNativeFetch = (timeoutMs: number): FetchLike => async (input, init) => {
   await forgetEarlierInstall();
   // What the server is called needs no token.
   const token = input === `${API}/health` ? null : await readSecret(TOKEN_KEY);
@@ -87,7 +87,7 @@ export const nativeFetch: FetchLike = async (input, init) => {
     headers: token === null ? headers : { ...headers, authorization: `Bearer ${token}` },
     ...(init.body === undefined ? {} : { data: JSON.parse(init.body as string) as unknown }),
     connectTimeout: 10_000,
-    readTimeout: 10_000,
+    readTimeout: timeoutMs,
     disableRedirects: true
   });
   const data = answer.data as { signedIn?: unknown; deleted?: unknown } | null;
@@ -96,6 +96,8 @@ export const nativeFetch: FetchLike = async (input, init) => {
   if (ended && token !== null && (await readSecret(TOKEN_KEY)) === token) await forgetSecret(TOKEN_KEY);
   return Response.json(answer.data, { status: answer.status });
 };
+
+export const nativeFetch = createNativeFetch(10_000);
 
 export const nativeClientOptions = { fetch: nativeFetch, base: API };
 

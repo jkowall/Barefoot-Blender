@@ -17,11 +17,25 @@ if (!root) {
 startAppearance();
 startKeyboardInset();
 
-ReactDOM.createRoot(root).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
+const render = (): void =>
+  ReactDOM.createRoot(root).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+
+if (__SYNC__) {
+  // Before the first render, so the app never shows a value and then replaces it. The app works without it.
+  void import("./sync")
+    .then(({ startSync }) => startSync())
+    .catch((error) => logger.error("Failed to start sync", error))
+    .finally(render);
+} else {
+  render();
+  if (localStorage.getItem("barefoot-blender-records") !== null) {
+    void import("./sync/whileOff").then(({ listChangesWhileOff }) => listChangesWhileOff());
+  }
+}
 
 if ("serviceWorker" in navigator && !Capacitor.isNativePlatform()) {
   void import("virtual:pwa-register")

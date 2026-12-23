@@ -874,6 +874,11 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
 
+.offered-settings {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
 /* The header scrolls away on phones, so this keeps content from running under the clock. */
 .app::before {
   position: fixed;

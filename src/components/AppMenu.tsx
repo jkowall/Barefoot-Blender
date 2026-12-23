@@ -2,6 +2,8 @@ import { AppSwitcher, AppsIcon, Avatar, AvatarButton, GuideIcon, Menu, PersonIco
 import { useState, useSyncExternalStore, type JSX } from "react";
 import { useProfileStore } from "../state/profile";
 import "./AppMenu.css";
+import { needsAttention, useSyncStore } from "../sync/status";
+import { menuLine } from "../sync/words";
 import { BAREFOOT_APPS } from "../utils/barefootApps";
 
 const WIDE_QUERY = "(min-width: 900px)";
@@ -33,6 +35,9 @@ type AppMenuProps = {
  */
 const AppMenu = ({ onOpenSettings, onOpenAccount, onAddName }: AppMenuProps): JSX.Element => {
   const name = useProfileStore((state) => state.name).trim();
+  const sync = useSyncStore();
+  const accountLine = __SYNC__ ? menuLine(sync) : "Sign in, or manage your account";
+  const attention = __SYNC__ && needsAttention(sync);
   const isWide = useIsWide();
   const [open, setOpen] = useState<"profile" | "apps" | null>(null);
 
@@ -57,8 +62,9 @@ const AppMenu = ({ onOpenSettings, onOpenAccount, onAddName }: AppMenuProps): JS
         </button>
       )}
       <AvatarButton
-        label={name === "" ? "Menu" : `Menu, ${name}`}
+        label={["Menu", name, attention ? accountLine : ""].filter((part) => part !== "").join(", ")}
         name={name}
+        attention={attention}
         onClick={() => setOpen("profile")}
       />
 
@@ -85,7 +91,7 @@ const AppMenu = ({ onOpenSettings, onOpenAccount, onAddName }: AppMenuProps): JS
             : [
                 {
                   title: "Account",
-                  value: "Sign in, or manage your account",
+                  value: accountLine,
                   icon: <PersonIcon />,
                   onChoose: closeThen(onOpenAccount)
                 }

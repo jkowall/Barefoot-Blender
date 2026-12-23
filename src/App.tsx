@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useState, type JSX } from "react";
 import { NavBar, TankIcon, Toggle, type NavItem } from "barefoot-design";
 import { useSettingsStore } from "./state/settings";
 import { captureAccountReturn, holdAccountOutcome, peekAccountOutcome } from "./auth/accountReturn";
+import { useSyncStore } from "./sync/status";
 import { listTopOffOptions } from "./utils/calculations";
 import { isNativeApp } from "./utils/platform";
 import {
@@ -17,6 +18,7 @@ import TopOffTab from "./components/TopOffTab";
 import MultiGasTab from "./components/MultiGasTab";
 import UtilitiesTab from "./components/UtilitiesTab";
 import AppMenu from "./components/AppMenu";
+import { OfferedSettings } from "./components/OfferedSettings";
 import SettingsPanel from "./components/SettingsPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SafetyAcknowledgement from "./components/SafetyAcknowledgement";
@@ -103,6 +105,11 @@ const App = (): JSX.Element => {
     };
   }, []);
 
+  // While Settings is open nothing is sent, since a value may be half typed, and nothing changes under it.
+  useEffect(() => {
+    if (__SYNC__) useSyncStore.getState().setEditing(settingsOpen !== null);
+  }, [settingsOpen]);
+
   useEffect(() => {
     let mounted = true;
     void getSubscriptionStatus().then((status) => {
@@ -177,6 +184,7 @@ const App = (): JSX.Element => {
           <NavBar items={NAV_ITEMS} active={activeTab} onNavigate={openTab} />
 
           <main className="content">
+            {__SYNC__ && <OfferedSettings />}
             {activeTab === "standard" && (
               <StandardBlendTab
                 settings={settings}

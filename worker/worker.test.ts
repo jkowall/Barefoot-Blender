@@ -5,6 +5,7 @@ import type { Env } from "./env";
 import { sha256Base64Url } from "./encoding";
 import { clearKeyCache } from "./idToken";
 import { SESSION_HEADER } from "./auth";
+import { ACCOUNT_HEADER, MAX_BODY_BYTES, type SyncPage } from "../src/sync/transport";
 import { handle } from "./index";
 import { APPLE, GOOGLE } from "./providers";
 import { createTestD1, type TestD1 } from "./testing/d1";
@@ -960,6 +961,186 @@ describe("sign-in from the iOS and Android apps", () => {
       const write = await browser.request("/api/account", { method: "DELETE", origin: "https://evil.example", headers: { authorization } });
       expect(write.status).toBe(401);
     }
+  });
+});
+
+describe("sync", () => {
+  const syncEnv = (overrides: Partial<Env> = {}): Env => makeEnv({ SYNC_ENABLED: "true", ...overrides });
+  const gasChange = (id: string, hlc: string, body: string | null = '{"v":1}') => ({ kind: "gas", id, hlc, deleted: body === null, body });
+
+  async function signedIn(subject = "g-sub", env = syncEnv()): Promise<Browser> {
+    const browser = new Browser(env);
+    await browser.signInWithGoogle(subject);
+    return browser;
+  }
+  async function accountId(browser: Browser): Promise<string> {
+    return ((await (await browser.request("/api/auth/session")).json()) as { accountId: string }).accountId;
+  }
+  async function call(browser: Browser, body: unknown, account?: string): Promise<Response> {
+    return browser.request("/api/sync", { method: "POST", body: JSON.stringify(body), headers: { [ACCOUNT_HEADER]: account ?? (await accountId(browser)) } });
+  }
+  async function sync(browser: Browser, changes: unknown[], deviceId = "d1", cursor = 0): Promise<SyncPage> {
+    const response = await call(browser, { deviceId, cursor, changes });
+    expect(response.status).toBe(200);
+    return (await response.json()) as SyncPage;
+  }
+  const stored = () => db.raw.prepare("SELECT record_id AS id, hlc, deleted FROM blender_versions ORDER BY seq").all();
+
+  it("is off unless both switches are on", async () => {
+    for (const env of [makeEnv(), makeEnv({ SYNC_ENABLED: "false" }), syncEnv({ AUTH_ENABLED: "false" })]) {
+      const browser = new Browser(env);
+      expect((await browser.request("/api/sync", { method: "POST", body: "{}" })).status).toBe(503);
+      expect(await (await browser.request("/api/health")).json()).toMatchObject({ sync: false });
+    }
+    expect(await (await new Browser(syncEnv()).request("/api/health")).json()).toMatchObject({ accounts: true, sync: true });
+  });
+
+  it("needs a session, the app's own origin, and the account the call names", async () => {
+    expect((await new Browser(syncEnv()).request("/api/sync", { method: "POST", body: "{}" })).status).toBe(401);
+    const browser = await signedIn();
+    expect((await browser.request("/api/sync", { method: "POST", body: "{}", origin: "https://evil.example" })).status).toBe(403);
+    for (const account of ["", "another"]) {
+      const response = await call(browser, { deviceId: "d1", cursor: 0, changes: [gasChange("g", "1")] }, account);
+      expect([response.status, await response.json()]).toEqual([409, { error: "account-changed" }]);
+    }
+    expect(stored()).toEqual([]);
+  });
+
+  it("takes a bearer token without an origin, as the iOS and Android apps send it", async () => {
+    const browser = await signedIn();
+    const token = [...browser.cookies].find(([name]) => name.endsWith("session"))![1];
+    const request = (authorization: string, account: string) =>
+      new Browser(syncEnv()).request("/api/sync", {
+        method: "POST",
+        origin: null,
+        headers: { authorization, [ACCOUNT_HEADER]: account },
+        body: JSON.stringify({ deviceId: "phone", cursor: 0, changes: [gasChange("g", "1")] }),
+      });
+    expect((await request(`Bearer ${token}`, await accountId(browser))).status).toBe(200);
+    expect((await request("Bearer wrong", await accountId(browser))).status).toBe(401);
+  });
+
+  it("limits each account, and says so", async () => {
+    const keys: string[] = [];
+    const limiter = { limit: async ({ key }: { key: string }) => (keys.push(key), { success: keys.length < 2 }) };
+    const browser = await signedIn("g-sub", syncEnv({ SYNC_LIMITER: limiter }));
+    await sync(browser, []);
+    expect((await call(browser, { deviceId: "d1", cursor: 0 })).status).toBe(429);
+    expect(keys[0]).toBe(`sync:${await accountId(browser)}`);
+  });
+
+  it("gives one device's versions to another exactly as sent, and not back to the sender", async () => {
+    const body = '{"v":1,"value":{"o2":32.10}}';
+    const [phone, laptop] = [await signedIn(), await signedIn()];
+    expect(await sync(phone, [gasChange("g", "0001", body)], "phone")).toMatchObject({ accepted: 1, changes: [] });
+    const pulled = await sync(laptop, [], "laptop");
+    expect(pulled.changes).toEqual([{ seq: 1, kind: "gas", id: "g", hlc: "0001", deviceId: "phone", deleted: false, body }]);
+    expect((await sync(laptop, [], "laptop", pulled.cursor)).changes).toEqual([]);
+  });
+
+  it("keeps each account's records apart", async () => {
+    await sync(await signedIn("them"), [gasChange("secret", "1")]);
+    expect((await sync(await signedIn("me"), [])).changes).toEqual([]);
+  });
+
+  it("stores a retried push once, and decides between no versions", async () => {
+    const browser = await signedIn();
+    const changes = [gasChange("g", "0002"), gasChange("g", "0001"), gasChange("h", "0003", null)];
+    await sync(browser, changes);
+    await sync(browser, changes);
+    expect(stored()).toEqual([
+      { id: "h", hlc: "0003", deleted: 1 },
+      { id: "g", hlc: "0002", deleted: 0 },
+      { id: "g", hlc: "0001", deleted: 0 },
+    ]);
+  });
+
+  it("refuses a stamp used again with other content, and stores nothing of that push", async () => {
+    const browser = await signedIn();
+    await sync(browser, [gasChange("g", "0001", '"first"')]);
+    for (const changes of [
+      [gasChange("fine", "0002"), gasChange("g", "0001", '"second"')],
+      [gasChange("x", "0002", '"a"'), gasChange("x", "0002", '"b"')],
+    ]) {
+      const response = await call(browser, { deviceId: "d1", cursor: 0, changes });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: "conflicting-version", conflicts: [{ kind: "gas", id: changes[1].id, hlc: changes[1].hlc }] });
+    }
+    expect(stored()).toHaveLength(1);
+  });
+
+  it("rolls back the whole push when a racing write took a key first", async () => {
+    const browser = await signedIn();
+    const userId = await accountId(browser);
+    const original = db.batch.bind(db);
+    (db as { batch: typeof db.batch }).batch = async (statements) => {
+      db.raw.prepare("INSERT INTO blender_versions (user_id, kind, record_id, hlc, device_id, deleted, body, received_at) VALUES (?, 'gas', 'g', '0001', 'd1', 0, '\"other\"', 0)").run(userId);
+      (db as { batch: typeof db.batch }).batch = original;
+      return original(statements);
+    };
+    const response = await call(browser, { deviceId: "d1", cursor: 0, changes: [gasChange("fine", "0001"), gasChange("g", "0001", '"mine"')] });
+    expect(response.status).toBe(409);
+    expect(stored()).toEqual([{ id: "g", hlc: "0001", deleted: 0 }]);
+  });
+
+  it("removes what it holds of a deleted record, and stores no later version of it", async () => {
+    const browser = await signedIn();
+    await sync(browser, [gasChange("g", "0001"), gasChange("stays", "0001"), { ...gasChange("g", "0001"), kind: "blend" }]);
+    await sync(browser, [gasChange("g", "0002", null), gasChange("g", "0003")]);
+    // A device that had not heard of it: taken as sent, not stored, and told.
+    const late = await sync(browser, [gasChange("g", "0009")], "d2", 3);
+    expect(late).toMatchObject({ accepted: 1, changes: [{ id: "g", deleted: true, body: null }] });
+    expect(db.raw.prepare("SELECT kind, record_id AS id, deleted FROM blender_versions ORDER BY seq").all()).toEqual([
+      { kind: "gas", id: "stays", deleted: 0 },
+      { kind: "blend", id: "g", deleted: 0 },
+      { kind: "gas", id: "g", deleted: 1 },
+    ]);
+  });
+
+  it("pages a long pull", async () => {
+    const browser = await signedIn();
+    await sync(browser, Array.from({ length: 150 }, (_, i) => gasChange(`g${i}`, "1")), "writer");
+    const first = await sync(browser, [], "reader");
+    expect([first.more, first.changes.length]).toEqual([true, 100]);
+    const second = await sync(browser, [], "reader", first.cursor);
+    expect([second.more, second.changes.length]).toEqual([false, 50]);
+  });
+
+  it("gives two phones that share a device ID each other's changes", async () => {
+    const browser = await signedIn();
+    await sync(browser, [gasChange("one", "1")], "same");
+    expect((await sync(browser, [gasChange("two", "2")], "same")).changes.map(({ id }) => id)).toEqual(["one"]);
+  });
+
+  it.each([
+    [{ deviceId: "", cursor: 0 }, "invalid-device"],
+    [{ deviceId: "d", cursor: -1 }, "invalid-cursor"],
+    [{ deviceId: "d", cursor: 0, changes: [null] }, "invalid-change"],
+    [{ deviceId: "d", cursor: 0, changes: Array.from({ length: 201 }, (_, i) => ({ kind: "gas", id: `g${i}`, hlc: "1", deleted: false, body: "" })) }, "too-many-changes"],
+    [{ deviceId: "d", cursor: 0, pad: "x".repeat(1_100_000) }, "invalid-body"],
+  ])("refuses a malformed request (%#)", async (body, code) => {
+    const response = await call(await signedIn(), body);
+    expect([response.status, await response.json()]).toEqual([400, { error: code }]);
+  });
+
+  it.each([
+    ["an unknown kind", { ...gasChange("x", "1"), kind: "runRecord" }, "invalid"],
+    ["a deletion with a body", { ...gasChange("x", "1"), deleted: true }, "invalid"],
+    ["a deletion of a setting", { ...gasChange("x", "1", null), kind: "setting" }, "invalid"],
+    ["a body too large in bytes though not in characters", gasChange("x", "1", "\u20ac".repeat(MAX_BODY_BYTES / 2)), "too-large"],
+  ])("names the one entry it cannot store: %s", async (_name, entry, reason) => {
+    const response = await call(await signedIn(), { deviceId: "d", cursor: 0, changes: [gasChange("fine", "1"), entry] });
+    expect([response.status, await response.json()]).toEqual([422, { error: "entry-refused", entry: { kind: entry.kind, id: "x", hlc: "1" }, reason }]);
+    expect(stored()).toEqual([]);
+  });
+
+  it("loses everything synced when the account is deleted, and answers signed-out after", async () => {
+    const browser = await signedIn();
+    const account = await accountId(browser);
+    await sync(browser, [gasChange("g", "1")]);
+    expect((await browser.write("/api/account", "DELETE")).status).toBe(200);
+    expect(stored()).toEqual([]);
+    expect((await call(browser, { deviceId: "d1", cursor: 0 }, account)).status).toBe(401);
   });
 });
 

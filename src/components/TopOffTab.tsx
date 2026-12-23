@@ -31,6 +31,7 @@ import {
   temperatureUnitLabel,
   toDisplayTemperature
 } from "../utils/temperature";
+import { KEPT_GAS_HINT, isGasKept, withKeptGas } from "../utils/keptGas";
 import { fromDisplayPressure, resolveFillPressureDisplay, toDisplayPressure } from "../utils/units";
 import { AccordionItem } from "./Accordion";
 import { NumberInput } from "./NumberInput";
@@ -337,8 +338,9 @@ export const copyTopOffResultToStartInput = (
   return next;
 };
 
-const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX.Element => {
+const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }: Props): JSX.Element => {
   const topOff = useSessionStore((state) => state.topOff);
+  const topOffOptions = useMemo(() => withKeptGas(listedGases, topOff), [listedGases, topOff]);
   const setTopOff = useSessionStore((state) => state.setTopOff);
   const [result, setResult] = useState<TopOffDisplayResult | null>(null);
   const [chart, setChart] = useState<TopOffProjectionRow[] | null>(null);
@@ -657,6 +659,7 @@ const TopOffTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): JSX
           value={selectedTopGas?.id ?? ""}
           options={topOffOptions.map((option) => ({ value: option.id, label: formatGasOptionLabel(option) }))}
           onChange={(value) => updateField("topGasId", value)}
+          hint={isGasKept(topOff) ? KEPT_GAS_HINT : undefined}
         />
         <NumberInput
           label="Goal Pressure"

@@ -1,0 +1,73 @@
+# Sync
+
+Sync copies a person's settings, custom gases, and blend history between their own devices: the website and the iOS and Android apps. **It is switched off** (`SYNC_ENABLED` is `"false"` in `wrangler.jsonc`), and it needs accounts to be on ([backend.md](backend.md)).
+
+The server keeps versions of records and decides nothing. Every device merges what it pulls, and all end the same whatever order the versions arrive in.
+
+## What Syncs
+
+| Record | Merged as |
+| --- | --- |
+| Each setting: units, gas model, PPO2 limits, oxygen is narcotic, prices | One value each |
+| Tank defaults: size and rated pressure | One value. A size from one device with a pressure from another is a tank nobody has |
+| Each custom gas: name, O2, He | One value, so no mix appears that nobody entered |
+| Each blend history entry | Never changes once made |
+
+These stay on the device: the name, appearance, training mode, the safety acknowledgement, and the numbers in each tab. Appearance stays because a phone in sunlight shouldn't switch a tablet indoors.
+
+## Rules
+
+1. **Order comes from a stamp,** a hybrid logical clock (`src/sync/stamp.ts`), never from a date in the record. The later stamp wins.
+2. **A default is not a choice.** Untouched settings and the built-in Bank 36 have no record and are never sent.
+3. **Data from before sync** gets a stamp older than any later change. A value equal to its default counts as untouched. If Bank 36 was removed back then, only that device leaves it out, because another may have made it a gas of its own.
+4. **A deletion is final.** It wins over any later edit. The server removes what it held of the record and takes in no later version. Deletions made before a device is paired with an account are not sent to that account: they were no decision about its records.
+5. **History shows the 30 newest entries from all devices** and keeps 200, so removing one shows the next. One that falls off the end is not a deletion and is never sent as one. "Clear history" is, and it also deletes the entries that are not shown.
+6. **A pull never changes what the numbers on screen mean.**
+   - A gas in use that another device changes or deletes stays selected with its old mix (`src/utils/keptGas.ts`).
+   - Changed settings wait in a notice until the person takes them. Pressure and depth inputs are stored in the display unit, so a unit that changed by itself would turn 3000 PSI into 3000 bar. Taking a unit converts them (`src/sync/units.ts`). A unit changed by hand in Settings converts nothing, as before.
+   - Nothing is sent or applied while Settings is open, because a value may be half typed. A record changed there is marked `typing` until Settings closes, so another tab does not send it either.
+7. **What can't be used is held, counted, and shown:** a value that fails its check, one from a newer version, or one dated more than a day ahead. Held records are tried again at each start and sync.
+
+## Storage
+
+All synced records are in one `localStorage` key, `barefoot-blender-records` (`src/sync/store.ts`).
+
+- **Why one key:** `localStorage` saves one key whole or not at all. Whether a record still waits to be sent is a field of the record, so a change and its note can't be saved apart. A pulled page and the place read up to are one write too.
+- **Why not IndexedDB:** it can only be read asynchronously. The calculators read settings before the first render, and would show defaults first or need a loading screen. A change made just before a tab closes could be lost.
+- **Two tabs:** a tab reads the key and merges before each write. If two write at the same moment, the one whose change was lost still holds it and writes it back. Both tabs go by the same settings. The settings and session keys are saved field by field (`src/state/sharedStorage.ts`), so a tab puts nothing old over what was typed in the other.
+- **No space:** if a page doesn't fit, nothing of it is applied and the next sync asks for it again.
+- **The older keys** (`barefoot-blender-settings`, `barefoot-blender-session`) are still written, so an earlier version of the app finds everything.
+
+If sync is switched off again after being on, a device with synced records lists its changes in `barefoot-blender-records-while-off`, with the time of each, and a later version with sync takes them in as made then.
+
+## One Call
+
+`POST /api/sync` sends up to 200 changes and returns up to 100 that other devices sent. `src/sync/transport.ts` has the shapes and limits for both sides.
+
+- `X-Blender-Account` names the account the call is for. The server refuses it if the browser is now signed in to another.
+- The same version sent twice is stored once, so a lost answer is safe to retry.
+- A stamp used again with other content gets 409, and the device sends that record with a new stamp.
+- An entry the server can't store gets 422. It stays on the device, and the Account screen lists it.
+
+A device syncs at start, 5 seconds after a change, when it returns to view or online, and every 5 minutes in view. One tab syncs at a time (`blender-sync` lock).
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `worker/sync.ts` | The endpoint |
+| `src/sync/values.ts` | What syncs, and the check each value must pass |
+| `src/sync/records.ts` | The merge rules. Pure |
+| `src/sync/store.ts` | The one key, and two tabs |
+| `src/sync/call.ts`, `run.ts`, `service.ts` | One call, one sync, and when to sync |
+| `src/sync/index.ts` | Joins the records to the settings and session stores |
+| `src/sync/units.ts` | Converts the entered numbers to a new unit |
+| `src/sync/words.ts` | All of its wording |
+
+## Adding a Setting
+
+Add it to `SETTINGS` in `src/sync/values.ts`, with its default and its check. An older version of the app holds a setting it doesn't know and tells the person to update. If two values are only right together, make them one entry.
+
+## Trying It Locally
+
+Follow Local Development in [backend.md](backend.md), and also set `SYNC_ENABLED=true` in `.dev.vars` and build with `ACCOUNTS=true SYNC=true`.

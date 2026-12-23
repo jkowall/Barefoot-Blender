@@ -10,14 +10,22 @@ import packageJson from "./package.json";
 // mobile scripts) also needs the switch below, because the stores' privacy answers must be updated first. ACCOUNTS=true or false overrides it, to try the screens locally.
 const ACCOUNTS_IN_NATIVE_BUILDS = false;
 
+const isSwitchedOn = (name: "AUTH_ENABLED" | "SYNC_ENABLED"): boolean => {
+  const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
+  const value = new RegExp(`^\\s*"${name}":\\s*"(true|false)"`, "m").exec(config)?.[1];
+  if (value === undefined) throw new Error(`wrangler.jsonc must set ${name} to "true" or "false"`);
+  return value === "true";
+};
+
 const hasAccounts = (): boolean => {
   if (process.env.ACCOUNTS !== undefined) return process.env.ACCOUNTS === "true";
   if (process.env.VITE_NATIVE_BUILD === "true" && !ACCOUNTS_IN_NATIVE_BUILDS) return false;
-  const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
-  const value = /^\s*"AUTH_ENABLED":\s*"(true|false)"/m.exec(config)?.[1];
-  if (value === undefined) throw new Error('wrangler.jsonc must set AUTH_ENABLED to "true" or "false"');
-  return value === "true";
+  return isSwitchedOn("AUTH_ENABLED");
 };
+
+// Sync needs accounts. SYNC=true or false overrides its line the same way.
+const hasSync = (): boolean =>
+  hasAccounts() && (process.env.SYNC === undefined ? isSwitchedOn("SYNC_ENABLED") : process.env.SYNC === "true");
 
 // The dev server injects inline scripts (React Refresh preamble) and <style> tags for HMR,
 // which the production CSP in index.html blocks. Relax it for `vite` dev only; builds keep it strict.
@@ -34,7 +42,8 @@ const relaxCspForDevServer = (): Plugin => ({
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(packageJson.version),
-    __ACCOUNTS__: JSON.stringify(hasAccounts())
+    __ACCOUNTS__: JSON.stringify(hasAccounts()),
+    __SYNC__: JSON.stringify(hasSync())
   },
   test: {
     // Claude Code git worktrees live under .claude/worktrees/ with their own src/ copies;
