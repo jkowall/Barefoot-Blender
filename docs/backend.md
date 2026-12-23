@@ -107,7 +107,7 @@ The server refuses sign-in from the apps until `NATIVE_AUTH_ENABLED` is `"true"`
 These steps are the owner's, in this order. Each changes production.
 
 1. **Choptima first.** Its delete confirmation and privacy page must say that the account covers Blender, Choptima, and Planner, and that must be live.
-2. **Rate limits.** Confirm namespaces `1003`, `1004`, and `1007` are unused in the Cloudflare account.
+2. **Rate limits.** Confirm namespaces `1003`, `1004`, and `1010` are unused in the Cloudflare account.
 3. **Google Cloud,** project `barefoot-choptima`:
    - Create a web client with redirect URI `https://trimix-blender.com/api/auth/google/callback`, and put its ID in `GOOGLE_CLIENT_ID` in `wrangler.jsonc`. The ID is public. The secret is not.
    - Add `trimix-blender.com` as an authorized domain, and check that the app name on the sign-in screen suits all three apps.

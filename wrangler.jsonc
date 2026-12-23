@@ -26,7 +26,7 @@
     // Per account, on sync calls. The same rule for its number.
     { "name": "SYNC_LIMITER", "namespace_id": "1004", "simple": { "limit": 60, "period": 60 } },
     // Per client IP, on every other account request.
-    { "name": "ACCOUNT_LIMITER", "namespace_id": "1007", "simple": { "limit": 120, "period": 60 } }
+    { "name": "ACCOUNT_LIMITER", "namespace_id": "1010", "simple": { "limit": 120, "period": 60 } }
   ],
   // Public configuration only. The Google client secret is set with `wrangler secret put`.
   "vars": {
