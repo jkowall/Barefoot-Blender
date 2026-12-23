@@ -319,6 +319,18 @@ describe("Google sign-in", () => {
     expect(outcome(await browser.request(`/api/auth/google/callback?state=${state}&code=c`))).toBe("failed");
   });
 
+  it("logs why Google refused the code exchange, and nothing from the request", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const browser = new Browser();
+    const start = await browser.request("/api/auth/google/start");
+    const state = new URL(start.headers.get("location")!).searchParams.get("state");
+    const refuse = async () => Response.json({ error: "invalid_client", error_description: "The provided client secret is invalid." }, { status: 401 });
+    const request = new Request(`${ORIGIN}/api/auth/google/callback?state=${state}&code=c`, { headers: { cookie: `__Host-blender_oauth=${browser.cookies.get("__Host-blender_oauth")}` } });
+    expect(outcome(await handle(request, makeEnv(), { now: () => clock, fetch: refuse }))).toBe("failed");
+    expect(logged.mock.calls).toEqual([["sign-in refused", "google", "code-exchange 401 invalid_client"]]);
+    logged.mockRestore();
+  });
+
   it("sends the browser back with a failure when Google's token endpoint cannot be reached", async () => {
     const browser = new Browser();
     const start = await browser.request("/api/auth/google/start");

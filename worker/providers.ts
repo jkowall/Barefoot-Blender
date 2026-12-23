@@ -75,6 +75,15 @@ export function authorizeUrl(env: Env, provider: ProviderName, client: string, p
   return url.toString();
 }
 
+/**
+ * The provider's own error code, such as `invalid_client` for a wrong client secret. Only a plain code is
+ * passed on, because the reason is logged.
+ */
+async function errorCode(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+  return typeof body?.error === "string" && /^[a-z_]{1,40}$/.test(body.error) ? body.error : "unknown";
+}
+
 /** Exchanges a Google authorization code for its ID token, then verifies the token. */
 export async function googleIdentity(
   env: Env,
@@ -101,7 +110,7 @@ export async function googleIdentity(
         code_verifier: codeVerifier,
       }),
     });
-    if (!response.ok) return { ok: false, reason: "code-exchange" };
+    if (!response.ok) return { ok: false, reason: `code-exchange ${response.status} ${await errorCode(response)}` };
     const body = (await response.json()) as { id_token?: unknown };
     if (typeof body.id_token !== "string") return { ok: false, reason: "code-exchange" };
     idToken = body.id_token;
