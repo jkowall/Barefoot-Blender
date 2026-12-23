@@ -12,10 +12,13 @@ export function isProvider(value: unknown): value is Provider {
   return value === "google" || value === "apple";
 }
 
-/** `GET /api/auth/session`. */
+/**
+ * `GET /api/auth/session`. `confirmed`: the sign-in is from the last 10 minutes, which linking a method
+ * and deleting the account need.
+ */
 export type SessionState =
   | { readonly signedIn: false }
-  | { readonly signedIn: true; readonly sessionId: string; readonly accountId: string; readonly providers: readonly Provider[] };
+  | { readonly signedIn: true; readonly sessionId: string; readonly accountId: string; readonly confirmed: boolean; readonly providers: readonly Provider[] };
 
 /** One entry of `GET /api/account/sessions`. Times are milliseconds since the epoch, as the Worker stores them. */
 export interface AccountSession {
@@ -36,12 +39,13 @@ export interface AccountSession {
  * last-identity the only sign-in method cannot be unlinked (409)
  * session-changed the write named a session the browser no longer carries, so the Worker
  *               refused it (409): another tab signed in or out since the account was shown
+ * confirm-first the person has to sign in again first (403)
  * not-found     the session or sign-in method is not there (404)
  * refused       the Worker refused the request's origin (403)
  * rate-limited  too many requests (429)
  * server        any other answer, or one the app could not read. A write may or may not have been done
  */
-export type AccountFailure = "offline" | "unavailable" | "signed-out" | "last-identity" | "session-changed" | "not-found" | "refused" | "rate-limited" | "server";
+export type AccountFailure = "offline" | "unavailable" | "signed-out" | "last-identity" | "session-changed" | "confirm-first" | "not-found" | "refused" | "rate-limited" | "server";
 
 /**
  * `GET /api/health`, as the Account dialog reads it.
@@ -75,6 +79,9 @@ export const ACCOUNT_OUTCOMES = [
   "provider-already-linked",
   "signed-out",
   "session-changed",
+  "confirmed",
+  "confirm-first",
+  "confirm-other",
   "rate-limited",
   "unavailable",
 ] as const;

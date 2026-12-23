@@ -36,7 +36,7 @@ const PENDING_KEY = "barefoot-blender-sign-in";
 const INSTALLED_KEY = "barefoot-blender-account-installed";
 
 /** A sign-in under way. Stored, because the system may close the app while the browser is open. */
-type Pending = { readonly secret: string; readonly link: string | null };
+type Pending = { readonly secret: string; readonly link: string | null; readonly confirm: string | null };
 
 const base64Url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -82,7 +82,7 @@ const readPending = async (): Promise<Pending | null> => {
   try {
     const value = JSON.parse((await readSecret(PENDING_KEY)) ?? "null") as Partial<Pending> | null;
     if (typeof value?.secret !== "string") return null;
-    return { secret: value.secret, link: typeof value.link === "string" ? value.link : null };
+    return { secret: value.secret, link: typeof value.link === "string" ? value.link : null, confirm: typeof value.confirm === "string" ? value.confirm : null };
   } catch {
     return null;
   }
@@ -117,12 +117,12 @@ export const nativeFetch = createNativeFetch(10_000);
 
 export const nativeClientOptions = { fetch: nativeFetch, base: API };
 
-/** Opens the provider's page. With `linkTo`, the session the screen shows, it links instead. */
-export const startNativeSignIn = async (provider: Provider, linkTo?: string): Promise<void> => {
+/** Opens the provider's page. With the session the screen shows, it links to its account or confirms it instead. */
+export const startNativeSignIn = async (provider: Provider, { link = null, confirm = null }: { link?: string | null; confirm?: string | null } = {}): Promise<void> => {
   const secret = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
   await forgetEarlierInstall();
-  const pending: Pending = { secret, link: linkTo ?? null };
+  const pending: Pending = { secret, link, confirm };
   await storeSecret(PENDING_KEY, JSON.stringify(pending));
   try {
     await openPage(`${startUrl(provider, undefined, API)}?native=${base64Url(new Uint8Array(digest))}`);
@@ -137,12 +137,12 @@ const redeem = async (code: string, pending: Pending): Promise<AccountOutcome> =
     const response = await nativeFetch(`${API}/auth/native`, {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json" },
-      body: JSON.stringify({ code, secret: pending.secret, link: pending.link })
+      body: JSON.stringify({ code, secret: pending.secret, link: pending.link, confirm: pending.confirm })
     });
     const answer = (await response.json()) as { outcome?: unknown; token?: unknown } | null;
     if (response.status === 503) return "unavailable";
     if (!isAccountOutcome(answer?.outcome)) return "uncertain";
-    if (answer.outcome === "signed-in") {
+    if (answer.outcome === "signed-in" || answer.outcome === "confirmed") {
       if (typeof answer.token !== "string") return "uncertain";
       await storeSecret(TOKEN_KEY, answer.token);
     }
@@ -163,7 +163,7 @@ const finish = async (url: string): Promise<AccountOutcome | null> => {
   if (code !== null) return redeem(code, pending);
   const outcome = query.get("outcome");
   // An address can be opened by anyone, so it cannot claim a success on its own.
-  return isAccountOutcome(outcome) && outcome !== "signed-in" && outcome !== "linked" ? outcome : "failed";
+  return isAccountOutcome(outcome) && !["signed-in", "linked", "confirmed"].includes(outcome) ? outcome : "failed";
 };
 
 let earlier: Promise<unknown> = Promise.resolve();

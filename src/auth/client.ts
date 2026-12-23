@@ -56,6 +56,11 @@ export function startUrl(provider: Provider, linkTo?: string, base = "/api"): st
   return `${base}/auth/${provider}/start${linkTo === undefined ? "" : `?${new URLSearchParams({ link: "1", session: linkTo }).toString()}`}`;
 }
 
+/** The address that has the person sign in again to the account whose session the screen showed, and to no other. */
+export function confirmUrl(provider: Provider, sessionId: string): string {
+  return `/api/auth/${provider}/start?${new URLSearchParams({ confirm: "1", session: sessionId }).toString()}`;
+}
+
 /**
  * Whether a session list was read under the session `sessionId`. The account is read in two
  * requests, and another tab can replace the shared cookie between them: then the list marks another
@@ -72,7 +77,7 @@ function failureOf(status: number, code: unknown): AccountFailure {
   if (status === 409 && code === "last-identity") return "last-identity";
   if (status === 409 && code === "session-changed") return "session-changed";
   if (status === 404) return "not-found";
-  if (status === 403) return "refused";
+  if (status === 403) return code === "confirm-first" ? "confirm-first" : "refused";
   if (status === 429) return "rate-limited";
   return "server";
 }
@@ -98,7 +103,9 @@ function sessionStateFrom(body: unknown): SessionState | undefined {
   if (body.signedIn === false) return { signedIn: false };
   if (body.signedIn !== true || typeof body.sessionId !== "string" || body.sessionId === "" || typeof body.accountId !== "string" || body.accountId === "") return undefined;
   const providers = providersFrom(body.providers);
-  return providers === undefined ? undefined : { signedIn: true, sessionId: body.sessionId, accountId: body.accountId, providers };
+  // A server that does not say asks for no confirmation.
+  const confirmed = body.confirmed !== false;
+  return providers === undefined ? undefined : { signedIn: true, sessionId: body.sessionId, accountId: body.accountId, confirmed, providers };
 }
 
 function sessionFrom(value: unknown): AccountSession | undefined {
