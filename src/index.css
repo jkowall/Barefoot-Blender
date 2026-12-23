@@ -884,11 +884,12 @@
   padding-left: 1.2em;
 }
 
-/* The header scrolls away on phones, so this keeps content from running under the clock. */
+/* The header scrolls away on phones, so this keeps content from running under the clock. An iPhone's keyboard
+   slides the page up by --page-slid (utils/clockStrip.ts), and this comes back down by as much. */
 .app::before {
   position: fixed;
   z-index: 5;
-  top: 0;
+  top: var(--page-slid, 0px);
   right: 0;
   left: 0;
   height: env(safe-area-inset-top);

@@ -63,6 +63,7 @@ The provider's page opens in the phone's browser, not inside the app.
 2. After the provider answers, the Worker holds the verified identity in `blender_native_sign_ins` and shows a page with a **Return to the app** link. The link is `https://link.trimix-blender.com/return` and carries a single-use code. The phone opens it in Blender (see The Return Address).
 3. The app sends the code and its secret to `POST /api/auth/native` and gets a session token. Only now is an account created, signed in to, or linked.
 
+- A sign-in that never finishes leaves a row with the provider's ID for the person. No account owns it, so deleting an account in Choptima does not take it along. It is useless after 15 minutes, and a scheduled run every 15 minutes deletes it.
 - The token goes in an `Authorization` header. A request with that header never uses the cookie, and needs no `Origin` check because a browser never adds it by itself.
 - The token and the secret are in the iOS Keychain, or on Android encrypted with a Keystore key, through `capacitor-secure-storage-plugin`. One volunteer maintains it, so its version is pinned exactly: read its code again before updating it.
   - On Android it reports a failed write as done, so the app reads each value back.
@@ -131,5 +132,5 @@ For the whole flow, put `APP_ORIGIN=http://localhost:8787`, `LINK_ORIGIN=http://
 ## Open Items
 
 - `www.trimix-blender.com` serves the app too, without a redirect, and accounts don't answer there. A redirect would send people away from what that address has stored in their browser, so decide what they should see before turning accounts on.
-- Sessions carry no app name, because Choptima's table has no column for it. So a session from one app works in all three, and the list can't say which app each is from. This needs a migration in Choptima.
+- The session list doesn't say which app a session is from, although each names its app now (`app` in Choptima's table). A session works only in its own app. One from before 2026-12-23 names none, and belongs to the app it is next used in.
 - Deleting the account needs only a session, not a fresh sign-in, as in Choptima. A stolen session could delete it.

@@ -5,6 +5,7 @@ import {
   formatGasCostDetail,
   formatGasOptionLabel,
   formatGasVolume,
+  formatTank,
   formatNumber,
   formatPercentage,
   formatPressure,
@@ -118,6 +119,13 @@ describe("formatNumber", () => {
   test("handles non-finite values", () => {
     expect(formatNumber(NaN)).toBe("0");
     expect(formatNumber(Infinity)).toBe("0");
+  });
+});
+
+describe("formatTank", () => {
+  test("names a tank the way it is stamped in each unit", () => {
+    expect(formatTank(80, 3000, "psi")).toBe("80 cu ft @ 3000 PSI");
+    expect(formatTank(97.03, 3364.88, "bar")).toBe("12 L @ 232 BAR (97.03 cu ft)");
   });
 });
 
