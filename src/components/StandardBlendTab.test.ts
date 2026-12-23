@@ -73,7 +73,7 @@ describe("realGasResultToBlendResult", () => {
     const primaryResult = realGasResultToBlendResult(correctedResult);
 
     expect(primaryResult.warnings).toEqual([
-      "Ideal partial-pressure plan has no pressure change; showing GERG-2008 corrected stop plan."
+      "Ideal partial-pressure math has no plan for this fill; showing GERG-2008 corrected stop plan."
     ]);
   });
 });
@@ -361,16 +361,32 @@ describe("resolveRealGasStopDisplay", () => {
     };
   };
 
-  test("shows only the GERG error when the fill needs bleed-down first", () => {
+  test("shows corrected stops for the gases added after a bleed-down", () => {
     const { idealResult, realGasResult, display } = resolveFor(
-      standardInput({ startPressure: 2000, startO2: 18, startHe: 45, targetO2: 32, targetHe: 0 })
+      standardInput({ startPressure: 1500, startO2: 32, startHe: 35, targetO2: 32, targetHe: 10 })
     );
+    const stops = resolveBlendPlanStopPressures(realGasResultToBlendResult(realGasResult), "realGas", realGasResult, 1500);
 
-    expect(idealResult.success).toBe(true);
-    expect(idealResult.steps.some((step) => step.kind !== "bleed")).toBe(true);
-    expect(realGasResult.success).toBe(false);
-    expect(realGasResult.errors[0]).toContain("Complete the bleed-down step");
-    expect(display).toEqual({ rows: [] });
+    expect(idealResult.steps[0].kind).toBe("bleed");
+    expect(realGasResult.bleed).toBeDefined();
+    expect(display.rows.map((row) => row.kind)).toEqual(["oxygen", "topoff"]);
+    expect(display.rows.every((row) => row.correctedStep !== undefined)).toBe(true);
+    expect(display.footer).toBe("summary");
+    expect(stops).toEqual([realGasResult.bleed?.stopPressurePsi, ...realGasResult.steps.map((step) => step.stopPressurePsi)]);
+  });
+
+  test("uses the GERG-2008 plan when only real-gas math finds a bleed-down", () => {
+    // 1338 psi of EAN39 holds too little nitrogen for 18/54 in ideal math, but enough in moles.
+    const inputs = standardInput({ startPressure: 1338, startO2: 39, targetPressure: 3273, targetHe: 54 });
+    const helium = { id: "helium", name: "Helium", o2: 0, he: 100 };
+    const idealResult = calculateStandardBlend({ pressureUnit: "psi" }, inputs, helium);
+    const realGasResult = calculateRealGasStandardBlend({ pressureUnit: "psi" }, inputs, helium);
+    const selection = selectStandardBlendResult(idealResult, realGasResult);
+
+    expect(idealResult.success).toBe(false);
+    expect(selection.source).toBe("realGas");
+    expect(selection.result.steps[0].kind).toBe("bleed");
+    expect(selection.result.bleedPressure).toBe(realGasResult.bleed?.stopPressurePsi);
   });
 
   test("shows corrected stops and the residual warning when empty-cylinder start gas blocks the exact target", () => {
@@ -580,8 +596,8 @@ describe("buildStandardBlendFillCostPlan", () => {
     expect(plan.additions[1].volumeCuFt).toBeCloseTo(25.431, 3);
   });
 
-  test("falls back to labeled ideal volumes when GERG-2008 needs bleed-down first", () => {
-    const input = trimixInput({ startPressure: 2000, startO2: 18, startHe: 45, targetO2: 32, targetHe: 0 });
+  test("falls back to labeled ideal volumes when GERG-2008 has no solution", () => {
+    const input = trimixInput({ settledTemperatureF: -400 });
     const { idealVolumes, realGasResult } = plansFor(input);
     const fallback = buildStandardBlendFillCostPlan(idealVolumes, realGasResult, "gerg2008", air, 80, 3000);
     const ideal = buildStandardBlendFillCostPlan(idealVolumes, realGasResult, "ideal", air, 80, 3000);
