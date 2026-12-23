@@ -72,7 +72,7 @@ Sections:
 5. **Defaults** – Max and contingency PPO₂.
 6. **Equivalent Narcotic Gas** – Toggle for oxygen narcotic behavior in END and Best Mix.
 7. **Custom Banked Gases** – Editable list with name, O₂ %, He %, and delete/add controls. Removing a gas asks first.
-8. **Pricing** – Gas prices and tank defaults used to initialize per-fill tank context.
+8. **Pricing** – Gas prices and tank defaults used to initialize per-fill tank context. Air is charged at the Top-Off Gas Price as entered, also inside banked nitrox and trimix.
 9. **About** – Safety warning and native subscription summary.
 
 Actions are persisted immediately through the Zustand store; closing the panel hides the overlay without resetting values.
