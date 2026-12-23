@@ -47,6 +47,7 @@ If sync is switched off again after being on, a device with synced records lists
 - `X-Blender-Account` names the account the call is for. The server refuses it if the browser is now signed in to another.
 - The same version sent twice is stored once, so a lost answer is safe to retry.
 - A stamp used again with other content gets 409, and the device sends that record with a new stamp.
+- A push the account has no room for gets 507 `storage-full`, and nothing of it is stored. The device then sends only its deletions, tries the rest once more if any went, and still takes what other devices sent. The rest waits, and the Account screen says so. **The server doesn't send this yet.** It may only start once the app versions that understand it are out.
 - An entry the server can't store gets 422. It stays on the device, and the Account screen lists it.
 
 A device syncs at start, 5 seconds after a change, when it returns to view or online, and every 5 minutes in view. One tab syncs at a time (`blender-sync` lock).

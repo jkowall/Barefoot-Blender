@@ -2,6 +2,7 @@
  * Sign-in, account linking, sessions, and account deletion.
  *
  * GET    /api/auth/:provider/start          redirect to the provider (?link=1&session=ID links to that account)
+ *                                           (?confirm=1&session=ID signs in again to that account only)
  * GET    /api/auth/google/callback          Google returns here with a code
  * POST   /api/auth/apple/callback           Apple posts its ID token here
  * POST   /api/auth/native                   the iOS or Android app redeems its code (native.ts)
@@ -21,6 +22,10 @@
  * header. The session ID is not the session token: it signs nobody in (sessions.ts), so an address
  * may hold it.
  *
+ * Linking a sign-in method and deleting the account need a sign-in from the last FRESH_SIGN_IN_MS
+ * (sessions.ts). Without one they end as `confirm-first` and change nothing. A confirmation is a
+ * sign-in that only an identity of the same account can finish. It replaces the session with a new one.
+ *
  * The start and the callbacks are full-page navigations, so they never answer with JSON. One that
  * cannot go on sends the browser back to the app with an outcome, also while sign-in is off and when
  * something fails unexpectedly: `failed` when nothing was changed, and `uncertain` when the failure
@@ -37,7 +42,7 @@ import { randomToken, sha256Base64Url, timingSafeEqual } from "./encoding";
 import { API_HEADERS, error, hostCookie, isSameOrigin, json, readBearer, readCookie, readJson, readLimitedText, redirect } from "./http";
 import { NATIVE_STATE, issueNativeCode, nativeChallenge, redeemNativeCode, rememberNativeStart, returnPage } from "./native";
 import { appleIdentity, authorizeUrl, clientId, googleIdentity, isProviderName, type ProviderName } from "./providers";
-import { createSession, currentSession, sessionCookie, type Session } from "./sessions";
+import { createSession, currentSession, isFresh, sessionCookie, type Session } from "./sessions";
 
 export interface Deps {
   readonly now: () => number;
@@ -54,6 +59,13 @@ const TRANSACTION_TTL_MS = 600_000;
 /** Apple's form post: an ID token, a code, the state, and on first sign-in a small user object. */
 const MAX_APPLE_FORM_BYTES = 16_384;
 const MAX_NATIVE_BODY_BYTES = 1_024;
+/**
+ * Starts the state of a confirmation, before the hash of the session's ID and a dot. The hash, because the
+ * provider sees the state. It is there and
+ * not in link_session_id, so that a Worker from before confirmations, during a deploy or after a
+ * rollback, takes the answer for an ordinary sign-in and links nothing.
+ */
+const CONFIRM_STATE = "confirm.";
 
 interface TransactionRow {
   id_hash: string;
@@ -101,7 +113,7 @@ function endCallback(env: Env, state: string, outcome: string): Response {
  * A start that cannot go to the provider. Back to the app like a callback, but the transaction
  * cookie is left alone: it may belong to a sign-in another tab has under way.
  */
-function startRefused(env: Env, native: boolean, outcome: "unavailable" | "rate-limited" | "signed-out" | "session-changed"): Response {
+function startRefused(env: Env, native: boolean, outcome: "unavailable" | "rate-limited" | "signed-out" | "session-changed" | "confirm-first"): Response {
   if (native) return returnPage(env, { outcome });
   return redirect(`${env.APP_ORIGIN}/?account=${outcome}`);
 }
@@ -153,17 +165,24 @@ async function start(request: Request, env: Env, provider: ProviderName, deps: D
   const now = deps.now();
   let linkSessionId: string | null = null;
   const query = url.searchParams;
-  // An app names the account to link when it redeems its code, not here.
-  if (!native && query.get("link") === "1") {
+  let confirming = "";
+  const wantsConfirm = query.get("confirm") === "1";
+  // An app names the account to link or confirm when it redeems its code, not here.
+  if (!native && (wantsConfirm || query.get("link") === "1")) {
     const session = await currentSession(env, request, now);
     if (session === null) return startRefused(env, native, "signed-out");
-    // Before any transaction exists: a link chosen for one account never starts for another.
+    // Before any transaction exists: what was chosen for one account never starts for another.
     if (!names(query.get("session"), session)) return startRefused(env, native, "session-changed");
-    linkSessionId = session.id;
+    if (wantsConfirm) {
+      confirming = `${CONFIRM_STATE}${await sha256Base64Url(session.id)}.`;
+    } else {
+      if (!isFresh(session, now)) return startRefused(env, native, "confirm-first");
+      linkSessionId = session.id;
+    }
   }
 
   const binding = randomToken(32);
-  const state = `${native ? NATIVE_STATE : ""}${randomToken(32)}`;
+  const state = `${native ? NATIVE_STATE : confirming}${randomToken(32)}`;
   const nonce = randomToken(32);
   const codeVerifier = provider === "google" ? randomToken(48) : null;
   const idHash = await sha256Base64Url(binding);
@@ -236,11 +255,36 @@ interface Finished {
 }
 
 /**
+ * Replaces the session with a new one, when the identity that signed in is one of its account's.
+ * `idHash` is the hash of the session's ID.
+ */
+async function confirm(env: Env, provider: ProviderName, subject: string, idHash: string, now: number): Promise<Finished> {
+  const userId = await identityOwner(env, provider, subject);
+  const { results } = await env.DB.prepare("SELECT id FROM sessions WHERE user_id = ? AND expires_at > ?")
+    .bind(userId, now)
+    .all<{ id: string }>();
+  for (const { id } of results) {
+    if (userId === null || (await sha256Base64Url(id)) !== idHash) continue;
+    const { token } = await createSession(env, userId, now);
+    await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(id).run();
+    return { outcome: "confirmed", token };
+  }
+  return { outcome: "confirm-other" };
+}
+
+/** What a sign-in is for: the session it links to, or the hash of the one it confirms, or neither. */
+interface Purpose {
+  readonly link: string | null;
+  readonly confirm: string | null;
+}
+
+/**
  * Signs in (creating the account on first use) or links, once the provider's identity is verified.
  * Inserts never fail on a race: they ignore a conflict, and the outcome is read back from what was
  * stored.
  */
-async function finish(env: Env, provider: ProviderName, subject: string, linkSessionId: string | null, now: number): Promise<Finished> {
+async function finish(env: Env, provider: ProviderName, subject: string, { link: linkSessionId, confirm: confirmHash }: Purpose, now: number): Promise<Finished> {
+  if (confirmHash !== null) return confirm(env, provider, subject, confirmHash, now);
   if (linkSessionId !== null) {
     // The session that started the link must still be signed in. Apple's cross-site POST carries no
     // session cookie, so the session is checked by the ID the transaction recorded.
@@ -279,9 +323,9 @@ async function finish(env: Env, provider: ProviderName, subject: string, linkSes
  * `finish`, for when the database fails part way: a write may have been stored although its answer
  * was lost, so the app must not be told that nothing changed.
  */
-async function finishSafely(env: Env, provider: ProviderName, subject: string, linkSessionId: string | null, now: number): Promise<Finished> {
+async function finishSafely(env: Env, provider: ProviderName, subject: string, purpose: Purpose, now: number): Promise<Finished> {
   try {
-    return await finish(env, provider, subject, linkSessionId, now);
+    return await finish(env, provider, subject, purpose, now);
   } catch (cause) {
     logFailure(cause);
     return { outcome: "uncertain" };
@@ -299,27 +343,34 @@ async function settle(env: Env, provider: ProviderName, subject: string, transac
       return returnPage(env, { outcome: "failed" });
     }
   }
-  const { outcome, token } = await finishSafely(env, provider, subject, transaction.link_session_id, now);
+  const { state, link_session_id: link } = transaction;
+  const confirming = state.startsWith(CONFIRM_STATE) ? state.slice(CONFIRM_STATE.length, state.lastIndexOf(".")) : null;
+  const { outcome, token } = await finishSafely(env, provider, subject, { link, confirm: confirming }, now);
   return backToApp(env, outcome, token === undefined ? [] : [sessionCookie(token)]);
 }
 
 /**
- * An app redeems its code: `{ code, secret, link }`, where `link` is null for a sign-in or the ID of the
- * session the app showed when the person chose to link. Needs no cookie and reads none.
+ * An app redeems its code: `{ code, secret, link, confirm }`. For a sign-in `link` is null and `confirm`
+ * is null or absent. Otherwise one of them is the ID of the session the app showed when the person chose
+ * to link, or to sign in again. Needs no cookie and reads none.
  */
 async function redeemNative(request: Request, env: Env, deps: Deps): Promise<Response> {
   if (!(await withinLimit(env.AUTH_LIMITER, `native:${clientKey(request)}`))) return json({ outcome: "rate-limited" });
   const now = deps.now();
-  const body = (await readJson(request, MAX_NATIVE_BODY_BYTES)) as { code?: unknown; secret?: unknown; link?: unknown } | null;
+  const body = (await readJson(request, MAX_NATIVE_BODY_BYTES)) as { code?: unknown; secret?: unknown; link?: unknown; confirm?: unknown } | null;
   if (body === null || typeof body !== "object" || (body.link !== null && typeof body.link !== "string")) return error(400, "invalid");
+  const confirming = body.confirm ?? null;
+  if (confirming !== null && (typeof confirming !== "string" || body.link !== null)) return error(400, "invalid");
+  const shown = body.link ?? confirming;
   const identity = await redeemNativeCode(env, body.code, body.secret, now);
   if (identity === null) return json({ outcome: "expired" });
-  if (body.link !== null) {
+  if (shown !== null) {
     const session = readBearer(request) === null ? null : await currentSession(env, request, now);
     if (session === null) return json({ outcome: "signed-out" });
-    if (!names(body.link, session)) return json({ outcome: "session-changed" });
+    if (!names(shown, session)) return json({ outcome: "session-changed" });
+    if (confirming === null && !isFresh(session, now)) return json({ outcome: "confirm-first" });
   }
-  return json(await finishSafely(env, identity.provider, identity.subject, body.link, now));
+  return json(await finishSafely(env, identity.provider, identity.subject, { link: body.link, confirm: confirming === null ? null : await sha256Base64Url(confirming) }, now));
 }
 
 async function googleCallback(request: Request, env: Env, deps: Deps): Promise<Response> {
@@ -433,7 +484,7 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
 
   if (area === "auth" && first === "session" && second === undefined && method === "GET") {
     if (session === null) return json({ signedIn: false });
-    return json({ signedIn: true, sessionId: session.id, accountId: session.userId, providers: await providersOf(env, session.userId) });
+    return json({ signedIn: true, sessionId: session.id, accountId: session.userId, confirmed: isFresh(session, now), providers: await providersOf(env, session.userId) });
   }
   if (area === "auth" && first === "signout" && second === undefined && method === "POST") {
     // With no session there is nothing to end, so the header is not needed.
@@ -446,7 +497,7 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
   if (session === null) return error(401, "signed-out");
   if (method !== "GET" && !meantFor(request, session)) return error(409, "session-changed");
 
-  if (first === undefined && method === "DELETE") return deleteAccount(env, session);
+  if (first === undefined && method === "DELETE") return isFresh(session, now) ? deleteAccount(env, session) : error(403, "confirm-first");
   if (first === "sessions" && second === undefined && method === "GET") {
     const { results } = await env.DB.prepare(
       "SELECT id, client, created_at, last_seen_at, expires_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC",

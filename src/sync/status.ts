@@ -46,4 +46,4 @@ const hasIssues = ({ held, unsent }: SyncView): boolean => held.newer + held.ahe
 /** Whether the person has to do something. Being offline is normal and never counts. */
 export const needsAttention = (view: SyncView): boolean =>
   view.accountId !== undefined &&
-  (hasIssues(view) || !view.isSaved || ["signed-out", "other-account", "storage"].includes(view.outcome ?? ""));
+  (hasIssues(view) || !view.isSaved || ["signed-out", "other-account", "storage", "full"].includes(view.outcome ?? ""));

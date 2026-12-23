@@ -852,6 +852,79 @@ describe("account writes bound to the session the app showed", () => {
   });
 });
 
+describe("a recent sign-in", () => {
+  const MINUTES = 60_000;
+  const providers = async (browser: Browser): Promise<unknown> => (await (await browser.request("/api/auth/session")).json()) as unknown;
+
+  /** Signs in again for the session the browser shows, with `subject` coming back. */
+  async function again(browser: Browser, provider: "google" | "apple", subject: string): Promise<Response> {
+    const id = await browser.sessionId();
+    const start = await browser.request(`/api/auth/${provider}/start?confirm=1&session=${id}`);
+    const address = start.headers.get("location")!;
+    expect(address).not.toContain(id);
+    const query = new URL(address).searchParams;
+    const [nonce, state] = [query.get("nonce")!, query.get("state")!];
+    if (provider === "google") {
+      nextGoogleToken = () => google.sign(idClaims("https://accounts.google.com", "google-client", subject, nonce));
+      return browser.request(`/api/auth/google/callback?state=${state}&code=c`);
+    }
+    const id_token = await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", subject, nonce));
+    return browser.request("/api/auth/apple/callback", { method: "POST", body: new URLSearchParams({ state, id_token }), origin: "https://appleid.apple.com" });
+  }
+
+  it("is needed to delete the account or link a method, for ten minutes from the sign-in", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    clock += 10 * MINUTES;
+    expect(await providers(browser)).toMatchObject({ confirmed: true });
+    clock += 1;
+    expect(await providers(browser)).toMatchObject({ confirmed: false });
+    const refused = await browser.write("/api/account", "DELETE");
+    expect([refused.status, await refused.json()]).toEqual([403, { error: "confirm-first" }]);
+    expect(outcome(await browser.request(await browser.startPath("apple", true)))).toBe("confirm-first");
+    expect(await providers(browser)).toMatchObject({ signedIn: true, providers: ["google"] });
+  });
+
+  it("comes from signing in again to the same account, which replaces the session", async () => {
+    for (const provider of ["google", "apple"] as const) {
+      const browser = new Browser();
+      await (provider === "google" ? browser.signInWithGoogle(`${provider}-sub`) : browser.signInWithApple(`${provider}-sub`));
+      clock += 60 * MINUTES;
+      const before = await browser.sessionId();
+      expect(outcome(await again(browser, provider, `${provider}-sub`))).toBe("confirmed");
+      expect(await browser.sessionId()).not.toBe(before);
+      const { sessions } = (await (await browser.request("/api/account/sessions")).json()) as { sessions: unknown[] };
+      expect(sessions).toHaveLength(1);
+      expect((await browser.write("/api/account", "DELETE")).status).toBe(200);
+    }
+  });
+
+  it("does not come from another account's sign-in or an unknown one, which change nothing", async () => {
+    const other = new Browser();
+    await other.signInWithGoogle("other");
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    clock += 60 * MINUTES;
+    const before = await browser.sessionId();
+    const users = () => (db.raw.prepare("SELECT COUNT(*) AS n FROM users").get() as { n: number }).n;
+    for (const subject of ["other", "nobody"]) {
+      const response = await again(browser, "google", subject);
+      expect(outcome(response)).toBe("confirm-other");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    }
+    expect(await browser.sessionId()).toBe(before);
+    expect(await providers(browser)).toMatchObject({ confirmed: false, providers: ["google"] });
+    expect(users()).toBe(2);
+  });
+
+  it("is asked for only by the session the app showed", async () => {
+    const browser = new Browser();
+    expect(outcome(await browser.request("/api/auth/google/start?confirm=1&session=x"))).toBe("signed-out");
+    await browser.signInWithGoogle("g-sub");
+    expect(outcome(await browser.request("/api/auth/google/start?confirm=1&session=x"))).toBe("session-changed");
+  });
+});
+
 describe("sign-in from the iOS and Android apps", () => {
   const SECRET = "s".repeat(43);
 
@@ -916,6 +989,23 @@ describe("sign-in from the iOS and Android apps", () => {
     const token = (await redeem((await throughBrowser("apple", "a-sub")).get("code"))).token as string;
     const { accountId } = (await (await browser.request("/api/auth/session")).json()) as { accountId: string };
     expect((await app("/api/auth/session", "GET", token)).body.accountId).toBe(accountId);
+  });
+
+  it("asks for a recent sign-in as the website does, and takes one from the same account only", async () => {
+    const { token, id } = await signIn("g-sub");
+    clock += 11 * 60_000;
+    const signInAgain = async (subject: string): Promise<Record<string, unknown>> =>
+      (await app("/api/auth/native", "POST", token, { body: { code: (await throughBrowser("google", subject)).get("code"), secret: SECRET, link: null, confirm: id } })).body;
+    expect((await app("/api/account", "DELETE", token, { shown: id })).status).toBe(403);
+    expect(await redeem((await throughBrowser("apple", "a-sub")).get("code"), id, token)).toEqual({ outcome: "confirm-first" });
+    expect(await signInAgain("someone-else")).toEqual({ outcome: "confirm-other" });
+    expect(count("identities")).toBe(1);
+    const answer = await signInAgain("g-sub");
+    expect(answer).toMatchObject({ outcome: "confirmed" });
+    expect((await app("/api/auth/session", "GET", token)).body).toEqual({ signedIn: false });
+    const renewed = answer.token as string;
+    const { sessionId } = (await app("/api/auth/session", "GET", renewed)).body;
+    expect((await app("/api/account", "DELETE", renewed, { shown: sessionId as string })).status).toBe(200);
   });
 
   it("refuses a code without its secret, and leaves it for the app that has it", async () => {

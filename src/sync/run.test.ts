@@ -121,6 +121,34 @@ describe("one sync", () => {
     expect(call.mock.calls[0][0]).toMatchObject({ accountId: "me", cursor: 0, changes: [{ id: "one" }] });
   });
 
+  test("sends a full account only deletions, tries the rest once they made room, and still takes what is there", async () => {
+    const answer = (status: number, body: unknown) => createSyncCall({ fetch: async () => Response.json(body, { status }) });
+    const batch = { pairing: "p", accountId: "me", deviceId: "d", cursor: 0, changes: [] };
+    expect(await answer(507, { error: "storage-full" })(batch)).toEqual({ kind: "full" });
+
+    const store = open();
+    store.update((set) => change(set, [gas("old")], NOW));
+    expect(await run(store, async ({ changes }) => ({ kind: "page", page: page(changes.length) }))).toBe("done");
+    store.update((set) => change(change(set, [gas("one"), gas("two")], NOW), [{ kind: "gas", id: "old", deleted: true }], NOW));
+    const sent: string[][] = [];
+    const server = (takes: (deleted: boolean) => boolean): SyncCall => async ({ changes }) => {
+      sent.push(changes.map(({ id }) => id));
+      return changes.every(({ deleted }) => takes(deleted)) ? { kind: "page", page: page(changes.length) } : { kind: "full" };
+    };
+    // Not even the deletion fits: one empty call still reads what is there.
+    expect(await run(store, server(() => false))).toBe("full");
+    expect(sent).toEqual([["one", "two", "old"], ["old"], []]);
+    expect(waitingCount(store.get())).toBe(3);
+    // The deletion goes, and it did not make enough room.
+    sent.length = 0;
+    expect(await run(store, server((deleted) => deleted))).toBe("full");
+    expect(sent).toEqual([["one", "two", "old"], ["old"], ["one", "two"], []]);
+    expect(waitingCount(store.get())).toBe(2);
+    expect(await run(store, server(() => true))).toBe("done");
+    // A server that refuses a call which stores nothing is broken, and is not asked forever.
+    expect(await run(store, async () => ({ kind: "full" }))).toBe("server");
+  });
+
   test("keeps back the one entry the server refuses, and sends the rest", async () => {
     const store = open();
     store.update((set) => change(set, [gas("bad"), gas("good")], NOW));

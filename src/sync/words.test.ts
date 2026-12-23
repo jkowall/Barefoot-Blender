@@ -27,7 +27,7 @@ describe("sync's words", () => {
 
   test("ask for attention only when the person can do something", () => {
     expect(["offline", "server", "rate-limited", "off", "done"].map((outcome) => needsAttention(view({ outcome: outcome as "done" })))).toEqual(Array(5).fill(false));
-    expect(["signed-out", "other-account", "storage"].map((outcome) => needsAttention(view({ outcome: outcome as "done" })))).toEqual(Array(3).fill(true));
+    expect(["signed-out", "other-account", "storage", "full"].map((outcome) => needsAttention(view({ outcome: outcome as "done" })))).toEqual(Array(4).fill(true));
     expect(needsAttention(view({ accountId: undefined, outcome: "signed-out" }))).toBe(false);
   });
 });

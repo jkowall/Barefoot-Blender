@@ -69,7 +69,7 @@ beforeEach(() => {
 
 describe("sign-in in the iOS and Android apps", () => {
   it("opens the provider with the hash of its secret, and redeems the code with the secret itself", async () => {
-    await startNativeSignIn("apple", "session-1");
+    await startNativeSignIn("apple", { link: "session-1" });
     const opened = new URL(plugins.open.mock.calls[0][0].url);
     expect(opened.origin + opened.pathname).toBe("https://trimix-blender.com/api/auth/apple/start");
     expect(await finishNativeSignIn(`${RETURN}code=C`)).toBe("signed-in");
@@ -79,6 +79,18 @@ describe("sign-in in the iOS and Android apps", () => {
     expect(opened.searchParams.get("native")).toBe(base64UrlEncode(new Uint8Array(digest)));
     expect(opened.href).not.toContain(sent.secret);
     expect(token()).toBe("T1");
+  });
+
+  it("signs in again for the session on the screen, and keeps the token that replaces the old one", async () => {
+    stored.set("barefoot-blender-account-token", "T1");
+    await startNativeSignIn("google", { confirm: "session-1" });
+    // The address alone cannot claim it.
+    expect(await finishNativeSignIn(`${RETURN}outcome=confirmed`)).toBe("failed");
+    await startNativeSignIn("google", { confirm: "session-1" });
+    plugins.request.mockResolvedValue({ status: 200, data: { outcome: "confirmed", token: "T2" } });
+    expect(await finishNativeSignIn(`${RETURN}code=C`)).toBe("confirmed");
+    expect(plugins.request.mock.lastCall![0].data).toMatchObject({ link: null, confirm: "session-1" });
+    expect(token()).toBe("T2");
   });
 
   it("uses Apple's sign-in window on iOS, because a link in the in-app browser there never opens the app", async () => {

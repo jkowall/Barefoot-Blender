@@ -20,18 +20,26 @@ export const SESSION_COOKIE = "__Host-blender_session";
 export const SESSION_APP = "blender";
 export const SESSION_DAYS = 90;
 const DAY_MS = 86_400_000;
+/** Linking a sign-in method and deleting the account need a sign-in no older than this. */
+export const FRESH_SIGN_IN_MS = 600_000;
 /** last_seen_at is written at most this often, to keep reads from turning into writes. */
 const LAST_SEEN_RESOLUTION_MS = 3_600_000;
 
 export interface Session {
   readonly id: string;
   readonly userId: string;
+  readonly createdAt: number;
+}
+
+export function isFresh(session: Session, now: number): boolean {
+  return now - session.createdAt <= FRESH_SIGN_IN_MS;
 }
 
 interface SessionRow {
   id: string;
   user_id: string;
   app: string | null;
+  created_at: number;
   expires_at: number;
   last_seen_at: number;
 }
@@ -44,7 +52,7 @@ export async function createSession(env: Env, userId: string, now: number): Prom
   )
     .bind(id, userId, await sha256Base64Url(token), SESSION_APP, now, now, now + SESSION_DAYS * DAY_MS)
     .run();
-  return { session: { id, userId }, token };
+  return { session: { id, userId, createdAt: now }, token };
 }
 
 export function sessionCookie(token: string): string {
@@ -59,7 +67,7 @@ export function sessionCookie(token: string): string {
 export async function currentSession(env: Env, request: Request, now: number): Promise<Session | null> {
   const token = readBearer(request) ?? readCookie(request, SESSION_COOKIE);
   if (token === null || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const row = await env.DB.prepare("SELECT id, user_id, app, expires_at, last_seen_at FROM sessions WHERE token_hash = ? AND (app = ? OR app IS NULL)")
+  const row = await env.DB.prepare("SELECT id, user_id, app, created_at, expires_at, last_seen_at FROM sessions WHERE token_hash = ? AND (app = ? OR app IS NULL)")
     .bind(await sha256Base64Url(token), SESSION_APP)
     .first<SessionRow>();
   if (row === null) return null;
@@ -71,5 +79,5 @@ export async function currentSession(env: Env, request: Request, now: number): P
   if (now - row.last_seen_at >= LAST_SEEN_RESOLUTION_MS) {
     await env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(now, row.id).run();
   }
-  return { id: row.id, userId: row.user_id };
+  return { id: row.id, userId: row.user_id, createdAt: row.created_at };
 }

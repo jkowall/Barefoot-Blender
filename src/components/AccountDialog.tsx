@@ -7,6 +7,7 @@ import {
   OUTCOME_MESSAGES,
   PROVIDERS,
   clearAccountOutcome,
+  confirmUrl,
   createAccountClient,
   listIsFor,
   peekAccountOutcome,
@@ -42,6 +43,8 @@ type View =
       accountId: string;
       // The session this view shows. Every write names it, so it cannot act on another account.
       sessionId: string;
+      // Whether the sign-in is recent enough to link a method or delete the account.
+      confirmed: boolean;
       providers: readonly Provider[];
       sessions: readonly AccountSession[] | "failed";
     };
@@ -76,6 +79,7 @@ const readView = async (seenOnRef: { current: boolean }): Promise<View> => {
     sync,
     accountId: session.value.accountId,
     sessionId: session.value.sessionId,
+    confirmed: session.value.confirmed,
     providers: session.value.providers,
     sessions: sessions.ok ? sessions.value : "failed"
   };
@@ -99,8 +103,10 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
   const [confirmingFor, setConfirmingFor] = useState<string | null>(null);
   // The account the person is asked about adding this device to.
   const [addingTo, setAddingTo] = useState<string | null>(null);
-  const isPaired = useSyncStore((state) => state.accountId !== undefined);
   const [cameBackWith] = useState(peekAccountOutcome);
+  // The person chose something that needs a recent sign-in, and is asked for one.
+  const [askingAgain, setAskingAgain] = useState(cameBackWith === "confirm-first" || cameBackWith === "confirm-other");
+  const isPaired = useSyncStore((state) => state.accountId !== undefined);
   // Each message has its own key, so one that reads the same as the last is still announced.
   const [message, setMessage] = useState<{ value: Message; key: number } | null>(
     cameBackWith === undefined ? null : { value: OUTCOME_MESSAGES[cameBackWith], key: 0 }
@@ -149,6 +155,7 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
   const act = async <T,>(run: () => Promise<AccountResult<T>>, done: string): Promise<void> => {
     setBusy(true);
     const result = await run();
+    setAskingAgain(!result.ok && result.failure === "confirm-first");
     setMessage((last) => ({
       value: result.ok ? { tone: "info", text: done } : { tone: "caution", text: FAILURE_MESSAGES[result.failure] },
       key: (last?.key ?? 0) + 1
@@ -158,18 +165,24 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
     if (__SYNC__) useSyncStore.getState().now();
   };
 
-  // With `linkTo`, the session this view shows, links the provider to its account and to no other.
-  const signIn = (provider: Provider, linkTo?: string): void => {
+  // With the session this view shows, links the provider to its account, or confirms it, and no other.
+  const signIn = (provider: Provider, { link, confirm }: { link?: string; confirm?: string } = {}): void => {
     setBusy(true);
     if (!native) {
-      window.location.assign(startUrl(provider, linkTo));
+      window.location.assign(confirm === undefined ? startUrl(provider, link) : confirmUrl(provider, confirm));
       return;
     }
     // The app reopens this dialog when the browser comes back or is closed (App.tsx).
-    startNativeSignIn(provider, linkTo).catch(() => {
+    startNativeSignIn(provider, { link, confirm }).catch(() => {
       setMessage((last) => ({ value: OUTCOME_MESSAGES.failed, key: (last?.key ?? 0) + 1 }));
       setBusy(false);
     });
+  };
+
+  const askAgain = (): void => {
+    setMessage(null);
+    setAskingAgain(true);
+    headingRef.current?.focus();
   };
 
   const problem = view.kind === "unreachable" || view.kind === "changed" ? view.kind : null;
@@ -188,6 +201,27 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
           <div className="account-content">
             {message !== null && (
               <Callout announce key={message.key} title={message.value.text} tone={message.value.tone} />
+            )}
+            {view.kind === "signed-in" && askingAgain && (
+              <Callout
+                actions={
+                  <>
+                    {view.providers.map((provider) => (
+                      <Button disabled={busy} key={provider} onClick={() => signIn(provider, { confirm: view.sessionId })}>
+                        {ACCOUNT.confirmWith(view.names[provider])}
+                      </Button>
+                    ))}
+                    <Button disabled={busy} onClick={() => setAskingAgain(false)} variant="quiet">
+                      {ACCOUNT.confirmCancel}
+                    </Button>
+                  </>
+                }
+                announce
+                title={ACCOUNT.confirmFirstTitle}
+                tone="info"
+              >
+                {ACCOUNT.confirmFirstBody}
+              </Callout>
             )}
             {view.kind === "checking" && <p role="status">{view.again ? ACCOUNT.rereading : ACCOUNT.checking}</p>}
             {view.kind === "unavailable" && <p>{ACCOUNT.unavailable}</p>}
@@ -236,7 +270,7 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
                           <span className="account-name">{name}</span>
                           <span className="account-state">{linked ? ACCOUNT.linked : ACCOUNT.notLinked}</span>
                           {!linked && (
-                            <Button disabled={busy} onClick={() => signIn(provider, view.sessionId)}>
+                            <Button disabled={busy} onClick={() => (view.confirmed ? signIn(provider, { link: view.sessionId }) : askAgain())}>
                               {ACCOUNT.link(name)}
                             </Button>
                           )}
@@ -314,7 +348,7 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
                   <Button
                     disabled={busy}
                     icon={<DeleteIcon />}
-                    onClick={() => setConfirmingFor(view.sessionId)}
+                    onClick={() => (view.confirmed ? setConfirmingFor(view.sessionId) : askAgain())}
                     variant="destructive"
                   >
                     {ACCOUNT.deleteButton}

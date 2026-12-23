@@ -112,6 +112,10 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
       failures = 0;
       finishedAt = Date.now();
       plan(waitingCount(store.get()) > 0 ? AFTER_CHANGE_MS : REGULAR_MS);
+    } else if (outcome === "full") {
+      // Trying sooner helps only after a change here, such as a deletion, which plans its own.
+      failures = 0;
+      plan(REGULAR_MS);
     } else if (WAITS_FOR_PERSON.includes(outcome)) {
       clearTimeout(timer);
       dueAt = Number.POSITIVE_INFINITY;

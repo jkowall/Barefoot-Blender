@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SESSION_HEADER, createAccountClient, listIsFor, startUrl, type FetchLike } from "./client";
+import { SESSION_HEADER, confirmUrl, createAccountClient, listIsFor, startUrl, type FetchLike } from "./client";
 
 interface Call {
   readonly url: string;
@@ -118,7 +118,7 @@ describe("answers", () => {
       "GET /api/auth/session": () => json({ signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] }),
       "GET /api/account/sessions": () => json({ sessions: [{ id: "s1", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] }),
     });
-    expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", accountId: "a1", providers: ["apple", "google"] } });
+    expect(await client.session()).toEqual({ ok: true, value: { signedIn: true, sessionId: "s1", accountId: "a1", confirmed: true, providers: ["apple", "google"] } });
     expect(await client.sessions()).toEqual({ ok: true, value: [{ id: "s1", client: "web", createdAt: 1, lastSeenAt: 2, expiresAt: 3, current: true }] });
   });
 
@@ -161,6 +161,7 @@ describe("answers", () => {
       [json({ error: "signed-out" }, 401), "signed-out"],
       [json({ error: "last-identity" }, 409), "last-identity"],
       [json({ error: "session-changed" }, 409), "session-changed"],
+      [json({ error: "confirm-first" }, 403), "confirm-first"],
       [json({ error: "conflict" }, 409), "server"],
       [json({ error: "not-found" }, 404), "not-found"],
       [json({ error: "cross-origin" }, 403), "refused"],
@@ -172,6 +173,12 @@ describe("answers", () => {
       expect(await stand({ "DELETE /api/account/identities/google": () => response }).client.unlink("google", "s1")).toEqual({ ok: false, failure });
     }
     expect(await stand({}).client.signOut("s1")).toEqual({ ok: false, failure: "offline" });
+  });
+});
+
+describe("confirmUrl", () => {
+  it("names the session to sign in again for", () => {
+    expect(confirmUrl("apple", "a&b")).toBe("/api/auth/apple/start?confirm=1&session=a%26b");
   });
 });
 
