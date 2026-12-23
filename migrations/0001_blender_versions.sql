@@ -1,5 +1,5 @@
--- Barefoot Blender's sync table, in the database all three Barefoot apps share (barefoot-choptima).
--- Applied with: npx wrangler d1 migrations apply barefoot-choptima --remote
+-- Barefoot Blender's sync table, in the database all three Barefoot apps share (barefoot).
+-- Applied with: npx wrangler d1 migrations apply barefoot --remote
 -- A released migration is never edited. A later change adds the next numbered file.
 --
 -- Barefoot-Choptima's repository owns users, identities, sessions and oauth_transactions. Nothing here
