@@ -1,15 +1,20 @@
 # Changelog
 
-## [Unreleased]
+## [1.3.0] - 2026-12-22
+
+The website gets this version first. The iOS and Android apps follow in their next store release.
 
 ### Added
 
+- **Barefoot Account (website)**: Sign in with Google or Apple from Account in the menu. It is optional, and one account works in Blender and Choptima, and in Planner once it has accounts. It holds no name and no email address. The iOS and Android apps don't have it yet.
+- **Sync (website)**: Once signed in, choose "Start syncing this device" to copy settings, custom gases, and blend history between your devices. Settings changed on another device wait until you take them, and a gas in use keeps its mix, so the numbers on screen never change by themselves.
 - **Profile Menu**: A round button in the header opens a menu with Settings and Support. It shows your initials once you add an optional name in Settings. The name stays on the device.
 - **App Switcher**: The menu lists the three Barefoot apps by their badges. From 900 px wide they have their own nine-dot button. The others open in a new tab, and no record goes from one app to another.
 - **Sunlight Theme**: Settings > General > Appearance offers Dark (the default), Sunlight (high-contrast light), and Match device.
 
 ### Changed
 
+- **Reopened Blends**: Opening a blend from history keeps the top-off mix it was made with, also when that gas has since changed or gone. For an older entry whose gas is gone, a caution names the gas and says which one is selected instead.
 - **Settings Button**: Settings moved from the header into the profile menu.
 - **Shared Barefoot Design**: Colors, fonts, buttons, fields, warnings, dialogs, and the navigation bar now come from the `barefoot-design` package that the Barefoot apps share. Navigation sits at the bottom on phones. Calculations, results, and safety text are unchanged. Clearing or removing blend history and removing a banked gas now ask first.
 - **Warning Colors**: Red now means only that a blend can't be made, and violet replaces yellow for cautions and bleed steps. Each message also has its own icon and border, so it reads without color. The remove-gas and crash-screen buttons are no longer red, and "No gas additions required" is now a plain note instead of an error. Calculations and safety text are unchanged.

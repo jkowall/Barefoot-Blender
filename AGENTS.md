@@ -59,11 +59,11 @@ src/
 ├── App.tsx              # Tab navigation layout
 ├── main.tsx             # Entry point + PWA registration
 └── index.css            # Global styles
-worker/                  # Cloudflare Worker for /api/* (accounts and sync, switched off; docs/backend.md, docs/sync.md)
+worker/                  # Cloudflare Worker for /api/* (accounts and sync; docs/backend.md, docs/sync.md)
 migrations/              # D1 tables Blender owns in the shared Barefoot database
 ios/                     # Capacitor iOS project
 android/                 # Capacitor Android project
-public/privacy/          # Store privacy page
+public/privacy/          # Privacy page, website only: the native apps link to it
 public/terms/            # Store terms page
 public/support/          # Store support page
 ```
@@ -82,7 +82,7 @@ npm run test:watch # Run Vitest in watch mode
 npm run verify:calc # Run calculation regression vectors
 npm run check     # Run lint, typecheck, tests, and build
 npm run check:deploy # Validate the Worker and its bindings without deploying (needs dist/)
-npm run build:native # Production build for the native apps, without accounts for now
+npm run build:native # Production build for the native apps, without accounts until ACCOUNTS_IN_NATIVE_BUILDS is on
 npm run build:mobile # Build web assets and sync Capacitor iOS/Android
 npm run build:mobile:debug # Build native debug bundle with subscription bypass
 npm run debug:ios # Build native debug bundle and open Xcode project

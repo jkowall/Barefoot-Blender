@@ -229,7 +229,7 @@ const App = (): JSX.Element => {
                 GitHub
               </a>
               <span className="app-footer-separator">•</span>
-              <a className="app-footer-link" href="/privacy/" target="_blank" rel="noopener noreferrer">
+              <a className="app-footer-link" href={isNativeApp() ? "https://trimix-blender.com/privacy/" : "/privacy/"} target="_blank" rel="noopener noreferrer">
                 Privacy
               </a>
               <span className="app-footer-separator">•</span>

@@ -1,6 +1,6 @@
 # Sync
 
-Sync copies a person's settings, custom gases, and blend history between their own devices: the website and the iOS and Android apps. **It is switched off** (`SYNC_ENABLED` is `"false"` in `wrangler.jsonc`), and it needs accounts to be on ([backend.md](backend.md)).
+Sync copies a person's settings, custom gases, and blend history between their own devices. It is on for the website (`SYNC_ENABLED` in `wrangler.jsonc`) and off in the apps until accounts are on there. It needs accounts to be on ([backend.md](backend.md)).
 
 The server keeps versions of records and decides nothing. Every device merges what it pulls, and all end the same whatever order the versions arrive in.
 

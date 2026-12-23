@@ -1,6 +1,6 @@
 # Backend: Accounts
 
-The Worker in `worker/` answers `/api/*`: Google sign-in, Sign in with Apple, sessions, linking, and account deletion. Every other path is a static asset, as before. **It is switched off** (`AUTH_ENABLED` is `"false"` in `wrangler.jsonc`), and the calculators never need it.
+The Worker in `worker/` answers `/api/*`: Google sign-in, Sign in with Apple, sessions, linking, and account deletion. Every other path is a static asset, as before. It is on for the website (`AUTH_ENABLED` in `wrangler.jsonc`) and off in the iOS and Android apps. The calculators never need it.
 
 It is a port of Barefoot Choptima's Worker. That repository's `documentation/backend.md` gives the full reasoning behind each rule. A security fix in one belongs in the other.
 
@@ -93,17 +93,21 @@ The server refuses sign-in from the apps until `NATIVE_AUTH_ENABLED` is `"true"`
 
 ## Turning It On
 
-These steps are the owner's. Each changes production.
+These steps are the owner's, in this order. Each changes production.
 
-1. Confirm rate-limit namespaces `1003`, `1004`, and `1010` are unused in the Cloudflare account.
-2. Apply the migration: `npx wrangler d1 migrations apply barefoot-choptima --remote`. Check that it lists only this repository's files.
-3. Google Cloud: create a web client in the project Choptima uses, with redirect URI `https://trimix-blender.com/api/auth/google/callback`. Put its ID in `GOOGLE_CLIENT_ID`.
-4. Apple: create Services ID `com.trimixblender.barefootblender.web` under the same developer team, with domain `trimix-blender.com` and return URL `https://trimix-blender.com/api/auth/apple/callback`. The team must match Choptima's, or Apple gives the same person a different ID in each app.
-5. `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
-6. Update the privacy page, which says there is no account system.
-7. Set `AUTH_ENABLED` to `"true"` and deploy.
-8. For sync, set `SYNC_ENABLED` to `"true"` too. It does nothing while accounts are off.
-9. For the apps: finish Before the Apps, set `NATIVE_AUTH_ENABLED` to `"true"`, update the App Store and Google Play privacy answers, set `ACCOUNTS_IN_NATIVE_BUILDS` to `true`, try both providers on real devices, and release new versions.
+1. **Choptima first.** Its delete confirmation and privacy page must say that the account covers Blender, Choptima, and Planner, and that must be live.
+2. **Rate limits.** Confirm namespaces `1003`, `1004`, and `1010` are unused in the Cloudflare account.
+3. **Google Cloud,** project `barefoot-choptima`:
+   - Create a web client with redirect URI `https://trimix-blender.com/api/auth/google/callback`, and put its ID in `GOOGLE_CLIENT_ID` in `wrangler.jsonc`. The ID is public. The secret is not.
+   - Add `trimix-blender.com` as an authorized domain, and check that the app name on the sign-in screen suits all three apps.
+4. **Apple,** in Choptima's developer team: create Services ID `com.trimixblender.barefootblender.web` with domain `trimix-blender.com` and return URL `https://trimix-blender.com/api/auth/apple/callback`. In another team, Apple would give the same person a different ID.
+5. **Secret:** `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
+6. **Migrations,** before the deploy that turns this on: `npx wrangler d1 migrations apply barefoot-choptima --remote`. It must list only `0001_blender_versions.sql` and `0002_blender_native_sign_ins.sql`. To have each deploy apply new ones, change the deploy command in Cloudflare to `npx wrangler d1 migrations apply barefoot-choptima --remote && npx wrangler deploy`. Its build token then needs permission to edit D1.
+7. **Privacy page:** read it, and set its effective date to the day it goes live.
+8. **Merge.** Then sign in on two devices, and check that a gas travels both ways and that a deletion does too.
+9. **The apps, later:** finish Before the Apps, set `NATIVE_AUTH_ENABLED` to `"true"`, update the App Store and Google Play privacy answers and the privacy page, set `ACCOUNTS_IN_NATIVE_BUILDS` to `true`, try both providers on real phones, and release new versions.
+
+To turn sync off again, set `SYNC_ENABLED` to `"false"` and deploy. Nothing on a device or the server is deleted. `AUTH_ENABLED` does the same for both.
 
 ## Local Development
 
