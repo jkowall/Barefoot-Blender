@@ -1,6 +1,6 @@
 import type { PressureUnit } from "../state/settings";
 import type { StandardBlendInput, TopOffInput } from "../state/session";
-import type { GasSelection } from "./calculations";
+import { MIN_BLEED_PLAN_ADDITION_PSI, type GasSelection } from "./calculations";
 import {
   ATM_PRESSURE_PSI,
   KPA_PER_PSI,
@@ -37,9 +37,21 @@ export type RealGasAddition = {
   moles: number;
 };
 
+// Draining the cylinder at Start Temp before the first addition.
+export type RealGasBleed = {
+  stopPressurePsi: number;
+  // Negative.
+  pressureChangePsi: number;
+  temperatureF: number;
+  z: number;
+};
+
 export type RealGasBlendResult = {
   success: boolean;
+  // Set when the plan starts with a bleed-down. steps holds only the gas additions after it.
+  bleed?: RealGasBleed;
   steps: RealGasBlendStep[];
+  // Pressure just before the first addition (after any bleed), at the first stage temperature.
   startHotPressurePsi: number;
   finalHotPressurePsi: number;
   targetSettledPressurePsi: number;
@@ -101,6 +113,9 @@ const ATM_PRESSURE_KPA = ATM_PRESSURE_PSI * KPA_PER_PSI;
 // Ideal free-gas liters per mole at 1 atm and the free-gas reference temperature.
 export const FREE_GAS_LITERS_PER_MOLE =
   R_GERG * fahrenheitToKelvin(FREE_GAS_REFERENCE_TEMPERATURE_F) / ATM_PRESSURE_KPA;
+
+const NO_REAL_GAS_PLAN_ERROR =
+  "No GERG-2008 fill or bleed-down reaches this target with the selected top-off gas. Change the top-off gas or the target.";
 
 const pureOxygenFractions: GergGasFractions = { o2: 1, he: 0, n2: 0 };
 const pureHeliumFractions: GergGasFractions = { o2: 0, he: 1, n2: 0 };
@@ -452,6 +467,53 @@ const pressureForTopOffMoles = (
     components,
     ...stateFromComponents(temperatureK, components, waterVolumeLiters)
   };
+};
+
+// Bleeds smaller than this (ideal-equivalent PSI) cannot be metered, so the plan skips them.
+const MIN_BLEED_PSI = 0.05;
+
+/**
+ * Most moles of the start mix, up to startMoles, that can stay in the cylinder with every addition
+ * still non-negative, or null when no amount works. Each addition is affine in the kept moles, so the
+ * workable amounts form one range. A nitrogen-free top gas pins the kept moles to the target's nitrogen.
+ */
+const mostKeptStartMoles = (
+  target: ComponentMoles,
+  startFractions: GergGasFractions,
+  topFractions: GergGasFractions,
+  startMoles: number
+): number | null => {
+  const topHasNitrogen = topFractions.n2 > MOLE_TOLERANCE;
+  const additionsAt = (components: ComponentMoles): number[] => {
+    const topoff = topHasNitrogen ? components.n2 / topFractions.n2 : 0;
+    return [topoff, components.he - topFractions.he * topoff, components.o2 - topFractions.o2 * topoff];
+  };
+  const atZero = additionsAt(target);
+  const usedPerKeptMole = additionsAt(startFractions);
+
+  let minMoles = 0;
+  let maxMoles = startMoles;
+  if (!topHasNitrogen) {
+    if (startFractions.n2 * startMoles > MOLE_TOLERANCE) {
+      minMoles = target.n2 / startFractions.n2;
+      maxMoles = Math.min(maxMoles, minMoles);
+    } else if (target.n2 > MOLE_TOLERANCE) {
+      return null;
+    }
+  }
+  for (let index = 0; index < atZero.length; index += 1) {
+    const used = usedPerKeptMole[index];
+    if (Math.abs(used) * startMoles <= MOLE_TOLERANCE) {
+      if (atZero[index] < -MOLE_TOLERANCE) {
+        return null;
+      }
+    } else if (used > 0) {
+      maxMoles = Math.min(maxMoles, atZero[index] / used);
+    } else {
+      minMoles = Math.max(minMoles, atZero[index] / used);
+    }
+  }
+  return minMoles <= maxMoles + MOLE_TOLERANCE ? Math.max(0, maxMoles) : null;
 };
 
 const stepTemperatureF = (
@@ -874,20 +936,6 @@ export const calculateRealGasStandardBlend = (
     n2: targetComponents.n2 - startComponents.n2
   };
 
-  const emptyStart = startPressurePsi <= MOLE_TOLERANCE;
-  const needsGasRemoved = delta.o2 < -MOLE_TOLERANCE || delta.he < -MOLE_TOLERANCE || delta.n2 < -MOLE_TOLERANCE;
-  if (needsGasRemoved && !emptyStart) {
-    return {
-      success: false,
-      steps: [],
-      startHotPressurePsi: startPressurePsi,
-      finalHotPressurePsi: targetPressurePsi,
-      targetSettledPressurePsi: targetPressurePsi,
-      warnings,
-      errors: ["GERG-2008 correction currently supports direct fills only. Complete the bleed-down step, then recalculate from the post-bleed state."]
-    };
-  }
-
   const noNitrogenFailure = (): RealGasBlendResult => ({
     success: false,
     steps: [],
@@ -904,21 +952,74 @@ export const calculateRealGasStandardBlend = (
     finalHotPressurePsi: targetPressurePsi,
     targetSettledPressurePsi: targetPressurePsi,
     warnings,
-    errors: ["GERG-2008 correction requires removing gas or changing the top-off gas."]
+    errors: [NO_REAL_GAS_PLAN_ERROR]
   });
   const isInfeasible = (moles: AdditionMoles): boolean =>
     moles.topoff < -MOLE_TOLERANCE || moles.helium < -MOLE_TOLERANCE || moles.oxygen < -MOLE_TOLERANCE;
 
-  let split = needsGasRemoved ? null : splitAdditionMoles(delta, topFractions);
-  if (!needsGasRemoved && !split) {
+  // Without enough nitrogen anywhere, removing start gas only makes the shortfall larger.
+  let split = splitAdditionMoles(delta, topFractions);
+  if (!split) {
     return noNitrogenFailure();
   }
 
+  let keptComponents = startComponents;
+  let keptPressurePsi = startPressurePsi;
+  let bleed: RealGasBleed | undefined;
   let residualAdjusted = false;
-  if (!split || isInfeasible(split)) {
-    if (!emptyStart) {
-      return removeGasFailure();
+  // A nitrogen-free top gas leaves excess start nitrogen out of the split, so check it as well.
+  if (isInfeasible(split) || delta.n2 < -MOLE_TOLERANCE) {
+    // Some start gas has to go. Keep as much as the target allows, down to the 1 atm at 0 gauge.
+    const startMoles = totalMoles(startComponents);
+    const psiPerMole = idealEquivalentPsiPerMole(waterVolumeLiters);
+    const residualDensity = gergDensityFromPressure(startTemperatureK, gaugePsiToAbsoluteKpa(0), startFractions);
+    if (!residualDensity.success) {
+      return { ...removeGasFailure(), errors: residualDensity.errors };
     }
+    const residualStartMoles = Math.min(startMoles, residualDensity.densityMolPerLiter * waterVolumeLiters);
+    const mostKept = mostKeptStartMoles(targetComponents, startFractions, topFractions, startMoles);
+    residualAdjusted = mostKept === null || mostKept < residualStartMoles - MOLE_TOLERANCE;
+    const keptMoles = mostKept === null || residualAdjusted ? residualStartMoles : mostKept;
+
+    if ((startMoles - keptMoles) * psiPerMole > MIN_BLEED_PSI) {
+      keptComponents = componentMolesFromTotal(keptMoles, startFractions);
+      const drained = stateFromComponents(startTemperatureK, keptComponents, waterVolumeLiters);
+      if (!drained.success) {
+        return { ...removeGasFailure(), errors: drained.errors };
+      }
+      keptPressurePsi = residualAdjusted ? 0 : Math.max(0, drained.pressurePsi);
+      bleed = {
+        stopPressurePsi: keptPressurePsi,
+        pressureChangePsi: keptPressurePsi - startPressurePsi,
+        temperatureF: startTemperatureF,
+        z: drained.z
+      };
+    }
+
+    if (!residualAdjusted) {
+      const afterBleed = splitAdditionMoles(
+        {
+          o2: targetComponents.o2 - keptMoles * startFractions.o2,
+          he: targetComponents.he - keptMoles * startFractions.he,
+          n2: targetComponents.n2 - keptMoles * startFractions.n2
+        },
+        topFractions
+      );
+      if (!afterBleed || isInfeasible(afterBleed)) {
+        return removeGasFailure();
+      }
+      // The addition that limits the bleed is zero up to rounding, and one that nearly limits it can
+      // be too small to meter. Leave both out, like the ideal bleed plan.
+      const meterable = (moles: number): number => (moles * psiPerMole > MIN_BLEED_PLAN_ADDITION_PSI ? moles : 0);
+      split = {
+        helium: meterable(afterBleed.helium),
+        oxygen: meterable(afterBleed.oxygen),
+        topoff: meterable(afterBleed.topoff)
+      };
+    }
+  }
+
+  if (residualAdjusted) {
     // The 1 atm left in an empty cylinder cannot be bled off, so the exact target is out of reach.
     // Plan the gases as if the cylinder were empty, scaled so the total moles still match the target,
     // and report the mix this plan actually ends at.
@@ -930,12 +1031,15 @@ export const calculateRealGasStandardBlend = (
       return removeGasFailure();
     }
     const targetTotal = totalMoles(targetComponents);
-    const residualMoles = totalMoles(startComponents);
+    const residualMoles = totalMoles(keptComponents);
+    if (bleed && targetTotal <= residualMoles) {
+      return removeGasFailure();
+    }
     const initialScale = targetTotal > MOLE_TOLERANCE ? Math.max(0, (targetTotal - residualMoles) / targetTotal) : 0;
     // The residual shifts the final mix slightly, so refine the scale until the final mix's density at
     // the target pressure and settled temperature matches the cylinder contents.
     const scale = refineAdditionScaleToSettledTarget(
-      startComponents,
+      keptComponents,
       [
         { moles: vacuumSplit.helium, fractions: pureHeliumFractions },
         { moles: vacuumSplit.oxygen, fractions: pureOxygenFractions },
@@ -951,7 +1055,6 @@ export const calculateRealGasStandardBlend = (
       oxygen: vacuumSplit.oxygen * scale,
       topoff: vacuumSplit.topoff * scale
     };
-    residualAdjusted = true;
   }
   const { topoff: topoffMoles, helium: heliumMoles, oxygen: oxygenMoles } = split;
 
@@ -975,7 +1078,7 @@ export const calculateRealGasStandardBlend = (
   if (residualAdjusted) {
     const finalComponents = plannedSteps.reduce(
       (components, step) => addGasMoles(components, step.moles, step.fractions),
-      startComponents
+      keptComponents
     );
     const finalFractions = fractionsFromMoles(finalComponents);
     residualAdjustedMix = {
@@ -988,7 +1091,7 @@ export const calculateRealGasStandardBlend = (
   }
 
   const simulation = simulateRealGasStages(
-    startComponents,
+    keptComponents,
     plannedSteps.map((step) => ({
       key: step.kind,
       gasName: step.gasName,
@@ -997,7 +1100,7 @@ export const calculateRealGasStandardBlend = (
       temperatureF: stepTemperatureF(inputs, step.kind, startTemperatureF)
     })),
     waterVolumeLiters,
-    startPressurePsi
+    keptPressurePsi
   );
   warnings.push(...simulation.warnings);
   const steps: RealGasBlendStep[] = simulation.steps.map((step) => ({
@@ -1012,13 +1115,14 @@ export const calculateRealGasStandardBlend = (
 
   return {
     success: simulation.success,
+    ...(bleed && { bleed }),
     steps,
     startHotPressurePsi: simulation.startHotPressurePsi,
     finalHotPressurePsi: simulation.finalHotPressurePsi,
     targetSettledPressurePsi: targetPressurePsi,
     additions,
     waterVolumeLiters,
-    startZ: simulation.startZ,
+    startZ: simulation.startZ ?? bleed?.z,
     residualAdjustedMix,
     warnings: simulation.success ? [...new Set(warnings)] : warnings,
     errors: simulation.success ? errors : simulation.errors

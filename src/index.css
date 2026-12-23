@@ -384,6 +384,11 @@
   gap: var(--bf-space-1);
 }
 
+/* A bleed has no temperature field beside it. */
+.bleed-step .real-gas-step-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .real-gas-step:not(.bleed-step) + .real-gas-step:not(.bleed-step) {
   padding-top: var(--bf-space-3);
   border-top: 1px solid var(--bf-line);

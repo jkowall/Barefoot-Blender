@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Corrected Pressures After a Bleed**: In GERG-2008 mode, Standard Blend now plans a fill that needs a bleed-down in one go: the corrected pressure to bleed to, then the corrected stop for each gas. Before, it showed only the ideal pressures and asked you to bleed and calculate again. Fill cost uses the corrected gas volumes too. Fills that need no bleed are unchanged.
+
 ## [1.3.0] - 2026-12-22
 
 The website gets this version first. The iOS and Android apps follow in their next store release.
