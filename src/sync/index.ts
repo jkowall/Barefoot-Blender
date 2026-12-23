@@ -223,7 +223,6 @@ export const startSync = (): void => {
     if (event.key === RECORDS_KEY) records.absorb();
   });
   window.addEventListener("online", catchUp);
-  for (const event of ["pointerdown", "keydown", "wheel"]) window.addEventListener(event, () => service.used(), { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => {
     if (isVisible()) catchUp();
     else if (!editing) service.leaving();

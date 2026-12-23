@@ -1,7 +1,7 @@
 /**
  * When this tab syncs. Nothing starts until the person has started syncing on this device: until then
  * no request is made. From then on it syncs when the app opens, a second after a change, when the app
- * comes back into view or online, all the time while in view, and when asked. One tab at a time. Nobody
+ * comes back into view or online, every minute while in view, and when asked. One tab at a time. Nobody
  * should have to press "Sync now" (Jonah, 2026-12-23).
  */
 import type { AccountClient } from "../auth/client";
@@ -34,8 +34,6 @@ export type SyncService = {
   now: () => Promise<void>;
   /** Something changed here. */
   changed: () => void;
-  /** The person tapped, typed or scrolled. */
-  used: () => void;
   /** The app came into view, the device came online, or Settings closed. */
   returned: () => void;
   /** The app is going out of view: what waits goes now, since a timer may not run there. */
@@ -43,11 +41,11 @@ export type SyncService = {
 };
 
 export const AFTER_CHANGE_MS = 1_000;
-/** How often an app in view looks for changes from elsewhere, while it is in use and after that. */
-export const IN_USE_MS = 15_000;
-export const IDLE_MS = 60_000;
-/** Opening the app, coming back to it, or touching it counts as use for this long. */
-export const USE_LASTS_MS = 5 * 60_000;
+/**
+ * How often an app in view looks for changes from elsewhere: the same in all three Barefoot apps, which
+ * share Cloudflare's daily requests (Jonah, 2026-12-23).
+ */
+export const REGULAR_MS = 60_000;
 export const FIRST_RETRY_MS = 15_000;
 const LONGEST_RETRY_MS = 5 * 60_000;
 /** A return this soon after a finished sync asks for no other: some systems report one return twice. */
@@ -63,7 +61,6 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
   /** The account the person chose, until this device is paired with it: a retry starts that again. */
   let chosen: string | undefined;
   let failures = 0;
-  let usedAt = Date.now();
   let finishedAt = Number.NEGATIVE_INFINITY;
   let status: SyncStatus = { running: false };
 
@@ -81,8 +78,6 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
       if (mayRun()) void attempt();
     }, ms);
   };
-
-  const regular = (): number => (Date.now() - usedAt < USE_LASTS_MS ? IN_USE_MS : IDLE_MS);
 
   const outcomeFor = async (accountId: string | undefined, asked: boolean): Promise<SyncOutcome | "busy" | "paused"> => {
     const paired = store.get().pairing?.accountId;
@@ -129,11 +124,11 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
     if (outcome === "done") {
       failures = 0;
       finishedAt = Date.now();
-      plan(waitingCount(store.get()) > 0 ? AFTER_CHANGE_MS : regular());
+      plan(waitingCount(store.get()) > 0 ? AFTER_CHANGE_MS : REGULAR_MS);
     } else if (outcome === "full") {
       // Trying sooner helps only after a change here, such as a deletion, which plans its own.
       failures = 0;
-      plan(IDLE_MS);
+      plan(REGULAR_MS);
     } else if (WAITS_FOR_PERSON.includes(outcome)) {
       clearTimeout(timer);
       dueAt = Number.POSITIVE_INFINITY;
@@ -161,24 +156,15 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
     begin: (accountId) => attempt(accountId, true),
     now: () => attempt(undefined, true),
     changed() {
-      usedAt = Date.now();
       // After a failure the planned retry sends this too, and some endings wait for the person.
       if (failures > 0 || (status.outcome !== undefined && WAITS_FOR_PERSON.includes(status.outcome))) return;
       if (store.get().pairing === undefined || waitingCount(store.get()) === 0) return;
       if (dueAt > Date.now() + AFTER_CHANGE_MS) plan(AFTER_CHANGE_MS);
     },
-    used() {
-      usedAt = Date.now();
-      // The next look was planned for an app left alone. A failure or a wait for the person stays as it is.
-      if (status.outcome !== "done" || current !== undefined) return;
-      const soonest = Math.max(finishedAt + IN_USE_MS, usedAt);
-      if (dueAt !== Number.POSITIVE_INFINITY && dueAt > soonest) plan(soonest - usedAt);
-    },
     returned() {
       if (!mayRun()) return;
-      usedAt = Date.now();
       if (Date.now() - finishedAt >= FRESH_MS || waitingCount(store.get()) > 0) void attempt();
-      else plan(regular());
+      else plan(REGULAR_MS);
     },
     leaving() {
       // Only what a change planned: after a failure or for the person to settle, it waits its turn.

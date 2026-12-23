@@ -4,7 +4,7 @@ import type { SyncCall } from "./call";
 import { createSyncCall } from "./call";
 import { change, gasesOf, pair, recordsFrom, waitingCount, type LocalChange } from "./records";
 import { runSync } from "./run";
-import { AFTER_CHANGE_MS, IDLE_MS, IN_USE_MS, USE_LASTS_MS, createSyncService, type SyncStatus } from "./service";
+import { AFTER_CHANGE_MS, REGULAR_MS, createSyncService, type SyncStatus } from "./service";
 import { DAMAGED_KEY, RECORDS_KEY, openRecords, type RecordStore } from "./store";
 
 const NOW = Date.UTC(2026, 11, 22, 12);
@@ -279,24 +279,8 @@ describe("when it syncs", () => {
       during.push(sync.last()?.running);
       return { kind: "page", page: page(batch.changes.length) };
     });
-    await vi.advanceTimersByTimeAsync(4 * IN_USE_MS);
+    await vi.advanceTimersByTimeAsync(4 * REGULAR_MS);
     expect([during, session.mock.calls.length]).toEqual([[false, false, false, false], 1]);
-    // Left open and untouched, it looks less often.
-    await vi.advanceTimersByTimeAsync(USE_LASTS_MS);
-    during.length = 0;
-    await vi.advanceTimersByTimeAsync(2 * IDLE_MS);
-    expect(during.length).toBe(2);
-    // Touching it again looks at once when the last look is old, and often from then on.
-    await vi.advanceTimersByTimeAsync(20_000);
-    sync.used();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(during.length).toBe(3);
-    for (let touches = 0; touches < 60; touches += 1) {
-      await vi.advanceTimersByTimeAsync(10_000);
-      sync.used();
-    }
-    await vi.advanceTimersByTimeAsync(0);
-    expect(during.length).toBe(3 + 600_000 / IN_USE_MS);
     during.length = 2;
     inView = false;
     await vi.advanceTimersByTimeAsync(3_600_000);
@@ -314,9 +298,9 @@ describe("when it syncs", () => {
     const sync = service(open(), call, session);
     await sync.begin("me");
     account = "someone-else";
-    await vi.advanceTimersByTimeAsync(IN_USE_MS);
+    await vi.advanceTimersByTimeAsync(REGULAR_MS);
     expect(sync.last()?.outcome).toBe("account-changed");
-    await vi.advanceTimersByTimeAsync(IN_USE_MS);
+    await vi.advanceTimersByTimeAsync(REGULAR_MS);
     expect(sync.last()?.outcome).toBe("other-account");
   });
 
