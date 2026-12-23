@@ -110,7 +110,7 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
               <TextField
                 label="Name (optional)"
                 name="profile-name"
-                hint="Your initials show on the menu button. Your name stays on this device and is never synced or sent."
+                hint="Your initials show on the menu button. Your name stays on this device unless you turn on sync."
                 value={name}
                 onChange={setName}
               />

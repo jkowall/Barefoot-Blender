@@ -148,9 +148,11 @@ describe("the first start of a version that syncs", () => {
       "gas/bank-36",
       "gas/custom-1",
       "gas/custom-2",
+      "setting/appearance",
       "setting/defaultMaxPPO2",
       "setting/pressureUnit",
-      "setting/tank"
+      "setting/tank",
+      "setting/trainingModeEnabled"
     ]);
     // Removed before anything recorded when, so it is not sent as a deletion.
     expect(read().records["gas/bank-36"].state).toBe("hidden");
@@ -162,6 +164,56 @@ describe("the first start of a version that syncs", () => {
   test("on a new device has nothing to send", async () => {
     const { read } = await openApp();
     expect(read().records).toEqual({});
+  });
+});
+
+describe("settings that began to sync later", () => {
+  const PROFILE_KEY = "barefoot-blender-profile";
+  const late = ["name", "appearance", "trainingModeEnabled"];
+  const nameOf = async (): Promise<string> => (await import("../state/profile")).useProfileStore.getState().name;
+
+  test("are kept and taken in on a device that has records from before", async () => {
+    store();
+    const { read } = await openApp();
+    const before = read();
+    for (const id of late) delete before.records[`setting/${id}`];
+    stored.set(RECORDS_KEY, JSON.stringify(before));
+    stored.set(PROFILE_KEY, JSON.stringify({ state: { name: "Ana" }, version: 0 }));
+    const again = await openApp();
+    expect(await nameOf()).toBe("Ana");
+    expect(again.settings.getState()).toMatchObject({ appearance: "sunlight", trainingModeEnabled: true });
+    expect(late.map((id) => again.read().records[`setting/${id}`].value)).toEqual(["Ana", "sunlight", true]);
+    // Older than any change made on purpose since.
+    expect(again.read().records["setting/name"].hlc).toBe(again.read().records["setting/pressureUnit"].hlc);
+  });
+
+  test("are used at once when another device changes them, and so is a cleared name", async () => {
+    store();
+    stored.set(PROFILE_KEY, JSON.stringify({ state: { name: "Ana" }, version: 0 }));
+    const { settings, sync, records, arrive } = await openApp();
+    const from = (values: Record<string, unknown>, seq: number): void =>
+      arrive((set) => {
+        const paired = set.pairing === undefined ? records.pair(set, "me", "p") : set;
+        const other = records.change(
+          records.pair(records.recordsFrom({}, [], "other", 0), "me", "q"),
+          Object.entries(values).map(([id, value]) => ({ kind: "setting", id, value })),
+          Date.now() + seq
+        );
+        const changes = records.nextBatch(other, other.pairing!).changes.filter(({ id }) => id in values).map((change, index) => ({ ...change, seq: seq * 10 + index, deviceId: "other" }));
+        return records.applyPage(paired, { ...records.nextBatch(paired, paired.pairing!), changes: [] }, { accepted: 0, cursor: seq * 10 + 9, more: false, changes }, Date.now());
+      });
+    from({ name: "Ben", appearance: "device", trainingModeEnabled: false }, 1);
+    expect(await nameOf()).toBe("Ben");
+    expect(settings.getState()).toMatchObject({ appearance: "device", trainingModeEnabled: false });
+    expect(sync.getState().offered).toEqual([]);
+    from({ name: "" }, 2);
+    expect(await nameOf()).toBe("");
+  });
+
+  test("are recorded when the person changes the name", async () => {
+    const { read } = await openApp();
+    (await import("../state/profile")).useProfileStore.getState().setName("Ana");
+    expect(read().records["setting/name"].value).toBe("Ana");
   });
 });
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Every Setting Syncs**: The name you enter, the appearance, and training mode now sync too, and apply on your other devices at once. Devices on an earlier version show a notice until they are updated. The privacy page says that a synced name is stored with your account.
+
 ## [1.5.0] - 2026-12-22
 
 ### Added

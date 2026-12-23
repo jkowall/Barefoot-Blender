@@ -3,9 +3,10 @@
  * the person changes meanwhile, so that a later build with sync takes those changes in instead of
  * undoing them.
  */
+import { useProfileStore } from "../state/profile";
 import { useSessionStore } from "../state/session";
 import { useSettingsStore } from "../state/settings";
-import { historyChanges, settingsChanges } from "./changes";
+import { historyChanges, nameChanges, settingsChanges } from "./changes";
 import { change, type LocalChange, type RecordSet } from "./records";
 
 const CHANGES_KEY = "barefoot-blender-records-while-off";
@@ -36,6 +37,7 @@ export const listChangesWhileOff = (): void => {
     localStorage.setItem(CHANGES_KEY, JSON.stringify([...read().filter((listed) => !isReplaced(listed)), ...changes.map((made) => ({ ...made, at }))]));
   };
   useSettingsStore.subscribe((after, before) => add(settingsChanges(after, before)));
+  useProfileStore.subscribe((after, before) => add(nameChanges(after.name, before.name)));
   useSessionStore.subscribe((after, before) => add(historyChanges(after.standardBlendHistory, before.standardBlendHistory)));
 };
 

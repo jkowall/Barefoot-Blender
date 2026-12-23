@@ -1,6 +1,6 @@
 # Sync
 
-Sync copies a person's settings, custom gases, and blend history between their own devices. It is on for the website (`SYNC_ENABLED` in `wrangler.jsonc`) and off in the apps until accounts are on there. It needs accounts to be on ([backend.md](backend.md)).
+Sync copies a person's settings, custom gases, and blend history between their own devices. It is on for the website (`SYNC_ENABLED` in `wrangler.jsonc`) and in the apps. It needs accounts to be on ([backend.md](backend.md)).
 
 The server keeps versions of records and decides nothing. Every device merges what it pulls, and all end the same whatever order the versions arrive in.
 
@@ -8,12 +8,12 @@ The server keeps versions of records and decides nothing. Every device merges wh
 
 | Record | Merged as |
 | --- | --- |
-| Each setting: units, gas model, PPO2 limits, oxygen is narcotic, prices | One value each |
+| Each setting: name, appearance, training mode, units, gas model, PPO2 limits, oxygen is narcotic, prices | One value each |
 | Tank defaults: size and rated pressure | One value. A size from one device with a pressure from another is a tank nobody has |
 | Each custom gas: name, O2, He | One value, so no mix appears that nobody entered |
 | Each blend history entry | One value. Only its analyzed mix can change after it is made |
 
-These stay on the device: the name, appearance, training mode, the safety acknowledgement, and the numbers in each tab. Appearance stays because a phone in sunlight shouldn't switch a tablet indoors.
+Every setting syncs (Jonah, 2026-12-23). These stay on the device: the safety acknowledgement, which each person should read there, and the numbers in each tab.
 
 ## Rules
 
@@ -24,7 +24,7 @@ These stay on the device: the name, appearance, training mode, the safety acknow
 5. **History shows the 30 newest entries from all devices** and keeps 200, so removing one shows the next. Their order is that in which they were added: once an analyzed mix is recorded, the entry holds its first stamp as `made`, so the new stamp does not move it. Versions 1.3.0 and 1.4.0 keep the analyzed mix but do not show it, and put that entry first. One that falls off the end is not a deletion and is never sent as one. "Clear history" is, and it also deletes the entries that are not shown.
 6. **A pull never changes what the numbers on screen mean.**
    - A gas in use that another device changes or deletes stays selected with its old mix (`src/utils/keptGas.ts`).
-   - Changed settings wait in a notice until the person takes them. Pressure and depth inputs are stored in the display unit, so a unit that changed by itself would turn 3000 PSI into 3000 bar. Taking a unit converts them (`src/state/units.ts`), and so does changing one by hand in Settings.
+   - Name, appearance and training mode change no number, so they apply at once. The other changed settings wait in a notice until the person takes them. Pressure and depth inputs are stored in the display unit, so a unit that changed by itself would turn 3000 PSI into 3000 bar. Taking a unit converts them (`src/state/units.ts`), and so does changing one by hand in Settings.
    - Nothing is sent or applied while Settings is open, because a value may be half typed. A record changed there is marked `typing` until Settings closes, so another tab does not send it either.
 7. **What can't be used is held, counted, and shown:** a value that fails its check, one from a newer version, or one dated more than a day ahead. Held records are tried again at each start and sync.
 

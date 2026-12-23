@@ -71,7 +71,7 @@ PSI mode asks for a tank's free gas in cu ft and its rated pressure in PSI. Bar 
 
 Sections:
 1. **Appearance** – Dark (default), Sunlight (high-contrast light), or Match device.
-2. **You** – An optional name for the menu button's initials. It has its own storage key (`barefoot-blender-profile`), stays on the device, and is not in bug reports.
+2. **You** – An optional name for the menu button's initials. It has its own storage key (`barefoot-blender-profile`), syncs like a setting, and is not in bug reports.
 3. **Units** – Pressure (PSI/bar), depth (ft/m), and temperature (F/C).
 4. **Calculation Model** – Defaults new installs to GERG-2008 real-gas corrections for Standard Blend, Top-Off, and Multi-Gas. Ideal partial-pressure math remains selectable for training and comparison, and saved user choices are preserved.
 5. **Defaults** – Max and contingency PPO₂.

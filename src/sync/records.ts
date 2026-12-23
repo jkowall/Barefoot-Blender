@@ -6,7 +6,7 @@
  * name the current pairing with an account. So the two can never be saved apart.
  */
 import type { StandardBlendHistoryEntry } from "../state/session";
-import type { GasDefinition, SettingsSnapshot } from "../state/settings";
+import type { GasDefinition } from "../state/settings";
 import { formatStamp, isAhead, legacyStamp, nextStamp, stampMs } from "./stamp";
 import {
   DELETABLE_KINDS,
@@ -19,7 +19,7 @@ import {
   type SyncPage,
   type VersionKey
 } from "./transport";
-import { BUILT_IN_GAS, SETTINGS, canonical, checkValue, type BlendValue, type GasValue } from "./values";
+import { BUILT_IN_GAS, SETTINGS, canonical, checkValue, type BlendValue, type GasValue, type SyncedSettings } from "./values";
 
 /** How many blends the history shows. */
 export const HISTORY_LIMIT = 30;
@@ -265,13 +265,31 @@ export const historyOf = (set: RecordSet, now: number): StandardBlendHistoryEntr
 
 // From before this version
 
+const settingsFrom = (settings: Partial<SyncedSettings>, deviceId: string): RecordSet["records"] =>
+  Object.fromEntries(
+    Object.entries(SETTINGS).flatMap(([id, rule]) => {
+      const value = rule.read(settings);
+      if (value === undefined || canonical(value) === canonical(rule.untouched)) return [];
+      return [[keyOf("setting", id), { hlc: legacyStamp(0, deviceId), value, ...unsendable("setting", id, value) }]];
+    })
+  );
+
+/**
+ * Takes in the settings that began to sync after this device made its records. Every later change makes
+ * a record, so one without a record was set before that.
+ */
+export const adoptSettings = (set: RecordSet, settings: Partial<SyncedSettings>): RecordSet => ({
+  ...set,
+  records: { ...settingsFrom(settings, set.deviceId), ...set.records }
+});
+
 /**
  * The records of a device that has saved its settings and history only in the older form. Nobody knows
  * which of those values were chosen, so one equal to the default counts as untouched and is never sent.
  * The rest get a stamp older than any change made from now on.
  */
 export const recordsFrom = (
-  settings: Partial<SettingsSnapshot>,
+  settings: Partial<SyncedSettings>,
   history: readonly StandardBlendHistoryEntry[],
   deviceId: string,
   now: number
@@ -280,10 +298,7 @@ export const recordsFrom = (
   const add = (kind: SyncKind, id: string, hlc: string, value: unknown): void => {
     records[keyOf(kind, id)] = { hlc, value, ...unsendable(kind, id, value) };
   };
-  for (const [id, rule] of Object.entries(SETTINGS)) {
-    const value = rule.read(settings);
-    if (value !== undefined && canonical(value) !== canonical(rule.untouched)) add("setting", id, legacyStamp(0, deviceId), value);
-  }
+  Object.assign(records, settingsFrom(settings, deviceId));
   const gases = settings.customGases ?? [BUILT_IN_GAS];
   gases.forEach(({ id, name, o2, he }, index) => {
     const made = legacyStamp(index + 1, deviceId);
@@ -384,7 +399,7 @@ const takeIn = (set: RecordSet, incoming: readonly PushedChange[], pairing: stri
     const current = next.records[key];
     const theirs: SyncRecord = { ...read, sent: pairing };
     const merged = current === undefined ? theirs : mergeRecord(current, theirs, pairing);
-    if (kind === "setting" && merged.value === theirs.value && merged.use === undefined) {
+    if (kind === "setting" && !SETTINGS[id]?.immediate && merged.value === theirs.value && merged.use === undefined) {
       // Units, prices and limits give the numbers on screen their meaning, so they wait for the person.
       const inUse = settingInUse(next, id);
       if (canonical(inUse) !== canonical(merged.value)) merged.use = inUse;

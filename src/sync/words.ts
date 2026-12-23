@@ -9,9 +9,9 @@ const changes = (count: number): string => (count === 1 ? "1 change" : `${count}
 export const SYNC = {
   title: "Sync",
   signInNote: "Signing in by itself copies nothing. Once signed in, you choose whether to sync this device.",
-  accountHolds: "Once you start syncing, the account also holds copies of your settings, gases, and blend history.",
+  accountHolds: "Once you start syncing, the account also holds copies of your settings, the name you entered, your gases, and your blend history.",
   offer:
-    "Syncing copies this device's settings, custom gases, and blend history to your account on the server, and brings the account's to this device. Your name, appearance, training mode, and the numbers in each tab stay on this device.",
+    "Syncing copies all your settings, the name you entered, custom gases, and blend history to your account on the server, and brings the account's to this device. The numbers in each tab stay on this device.",
   offerDeletes:
     "Sync is not a backup. A gas or a blend deleted on one device is deleted on every device that syncs, and on the server. The history shows the 30 newest blends from all your devices.",
   start: "Start syncing this device",
