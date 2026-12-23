@@ -1022,22 +1022,3 @@
   background: var(--bf-stage);
   content: "";
 }
-
-/* barefoot-design 0.2.1 keeps its sheets below the clock, but doesn't know about the keyboard. */
-.bf-dialog:not(.bf-dialog--inline) {
-  max-height: calc(100svh - var(--bf-space-8) - env(safe-area-inset-top) - var(--keyboard-inset, 0px));
-  scroll-padding-block: var(--bf-space-4);
-}
-
-/* Phones only: from 600 px the dialog is centered by its auto margins. */
-@media (max-width: 599.98px) {
-  .bf-dialog:not(.bf-dialog--inline) {
-    margin-bottom: var(--keyboard-inset, 0px);
-  }
-}
-
-@media (min-width: 600px) {
-  .bf-dialog:not(.bf-dialog--inline) {
-    max-height: calc(100svh - var(--bf-space-8) - 2 * max(env(safe-area-inset-top), env(safe-area-inset-bottom)) - var(--keyboard-inset, 0px));
-  }
-}
