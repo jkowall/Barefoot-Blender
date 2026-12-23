@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **iPhone Keyboard on the Calculator Pages**: With the keyboard open, headings and rows no longer stay under the clock at the top of the screen. The strip behind the clock now stays in place when the keyboard slides the page up.
+
 ## [1.4.0] - 2026-12-22
 
 ### Added
