@@ -34,6 +34,8 @@ export type SyncService = {
   now: () => Promise<void>;
   /** Something changed here. */
   changed: () => void;
+  /** The person tapped, typed or scrolled. */
+  used: () => void;
   /** The app came into view, the device came online, or Settings closed. */
   returned: () => void;
   /** The app is going out of view: what waits goes now, since a timer may not run there. */
@@ -44,7 +46,7 @@ export const AFTER_CHANGE_MS = 1_000;
 /** How often an app in view looks for changes from elsewhere, while it is in use and after that. */
 export const IN_USE_MS = 15_000;
 export const IDLE_MS = 60_000;
-/** Opening the app, coming back to it, or a change here counts as use for this long. */
+/** Opening the app, coming back to it, or touching it counts as use for this long. */
 export const USE_LASTS_MS = 5 * 60_000;
 export const FIRST_RETRY_MS = 15_000;
 const LONGEST_RETRY_MS = 5 * 60_000;
@@ -164,6 +166,13 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
       if (failures > 0 || (status.outcome !== undefined && WAITS_FOR_PERSON.includes(status.outcome))) return;
       if (store.get().pairing === undefined || waitingCount(store.get()) === 0) return;
       if (dueAt > Date.now() + AFTER_CHANGE_MS) plan(AFTER_CHANGE_MS);
+    },
+    used() {
+      usedAt = Date.now();
+      // The next look was planned for an app left alone. A failure or a wait for the person stays as it is.
+      if (status.outcome !== "done" || current !== undefined) return;
+      const soonest = Math.max(finishedAt + IN_USE_MS, usedAt);
+      if (dueAt !== Number.POSITIVE_INFINITY && dueAt > soonest) plan(soonest - usedAt);
     },
     returned() {
       if (!mayRun()) return;

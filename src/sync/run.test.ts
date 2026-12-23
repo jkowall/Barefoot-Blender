@@ -286,6 +286,18 @@ describe("when it syncs", () => {
     during.length = 0;
     await vi.advanceTimersByTimeAsync(2 * IDLE_MS);
     expect(during.length).toBe(2);
+    // Touching it again looks at once when the last look is old, and often from then on.
+    await vi.advanceTimersByTimeAsync(20_000);
+    sync.used();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(during.length).toBe(3);
+    for (let touches = 0; touches < 60; touches += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      sync.used();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(during.length).toBe(3 + 600_000 / IN_USE_MS);
+    during.length = 2;
     inView = false;
     await vi.advanceTimersByTimeAsync(3_600_000);
     expect(during.length).toBe(2);
