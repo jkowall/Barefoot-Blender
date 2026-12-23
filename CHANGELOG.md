@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **Sign-Ins Stay in Their App**: A sign-in made in Blender no longer works in Choptima or Planner, and theirs no longer work in Blender. You stay signed in, and it is still one account in every app.
+
 ### Fixed
 
 - **iPhone Keyboard on the Calculator Pages**: With the keyboard open, headings and rows no longer stay under the clock at the top of the screen. The strip behind the clock now stays in place when the keyboard slides the page up.
