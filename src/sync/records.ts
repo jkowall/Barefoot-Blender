@@ -39,7 +39,10 @@ export type SyncRecord = {
    */
   state?: "deleted" | "dropped" | "hidden";
   value?: unknown;
-  /** For a setting changed on another device: the value in use here until the person takes the new one. */
+  /**
+   * For a setting changed on another device: the value this device had, until the person closes the notice
+   * that says so. Versions 1.3.0 to 1.5.0 go on using it until the person takes the new one.
+   */
   use?: unknown;
   /** The pairing whose account has this version. */
   sent?: string;
@@ -212,8 +215,8 @@ export const finishTyping = (set: RecordSet, until: number): RecordSet => {
   return { ...set, records: Object.fromEntries(Object.entries(set.records).map(([key, record]) => [key, finished(record)])) };
 };
 
-/** The person takes the settings that other devices changed. */
-export const takeSettings = (set: RecordSet): RecordSet => ({
+/** The person has seen which settings other devices changed. */
+export const settingsSeen = (set: RecordSet): RecordSet => ({
   ...set,
   records: Object.fromEntries(
     Object.entries(set.records).map(([key, record]) => {
@@ -233,10 +236,11 @@ export const settingValue = (set: RecordSet, id: string): unknown => {
   return record === undefined ? SETTINGS[id]?.untouched : record.value;
 };
 
-/** The value this device goes by. */
-export const settingInUse = (set: RecordSet, id: string): unknown => {
-  const record = set.records[keyOf("setting", id)];
-  return record?.use === undefined ? settingValue(set, id) : record.use;
+/** The value from before another device changed it, while the person has not been told. Else the latest. */
+export const settingBefore = (set: RecordSet, id: string): unknown => {
+  // Not `??`: null is a cleared number.
+  const before = set.records[keyOf("setting", id)]?.use;
+  return before === undefined ? settingValue(set, id) : before;
 };
 
 export const gasesOf = (set: RecordSet): GasDefinition[] => {
@@ -400,9 +404,9 @@ const takeIn = (set: RecordSet, incoming: readonly PushedChange[], pairing: stri
     const theirs: SyncRecord = { ...read, sent: pairing };
     const merged = current === undefined ? theirs : mergeRecord(current, theirs, pairing);
     if (kind === "setting" && !SETTINGS[id]?.immediate && merged.value === theirs.value && merged.use === undefined) {
-      // Units, prices and limits give the numbers on screen their meaning, so they wait for the person.
-      const inUse = settingInUse(next, id);
-      if (canonical(inUse) !== canonical(merged.value)) merged.use = inUse;
+      // Units, prices and limits give the numbers on screen their meaning, so the person is told.
+      const before = settingBefore(next, id);
+      if (canonical(before) !== canonical(merged.value)) merged.use = before;
     }
     next.records[key] = merged;
   }

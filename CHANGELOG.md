@@ -5,6 +5,7 @@
 ### Changed
 
 - **Every Setting Syncs**: The name you enter, the appearance, and training mode now sync too, and apply on your other devices at once. Devices on an earlier version show a notice until they are updated. The privacy page says that a synced name is stored with your account.
+- **Settings from Other Devices Apply at Once**: A unit, limit, price, or tank changed on another device is now used here without a tap, and a notice lists what changed. Pressures and depths you entered are converted to a new unit. A blend plan calculated with the old settings goes away until you calculate again.
 
 ## [1.5.0] - 2026-12-22
 

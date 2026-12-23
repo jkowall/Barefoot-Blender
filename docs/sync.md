@@ -22,9 +22,10 @@ Every setting syncs (Jonah, 2026-12-23). These stay on the device: the safety ac
 3. **Data from before sync** gets a stamp older than any later change. A value equal to its default counts as untouched. If Bank 36 was removed back then, only that device leaves it out, because another may have made it a gas of its own.
 4. **A deletion is final.** It wins over any later edit. The server removes what it held of the record and takes in no later version. Deletions made before a device is paired with an account are not sent to that account: they were no decision about its records.
 5. **History shows the 30 newest entries from all devices** and keeps 200, so removing one shows the next. Their order is that in which they were added: once an analyzed mix is recorded, the entry holds its first stamp as `made`, so the new stamp does not move it. Versions 1.3.0 and 1.4.0 keep the analyzed mix but do not show it, and put that entry first. One that falls off the end is not a deletion and is never sent as one. "Clear history" is, and it also deletes the entries that are not shown.
-6. **A pull never changes what the numbers on screen mean.**
+6. **A pull keeps the numbers on screen true.**
    - A gas in use that another device changes or deletes stays selected with its old mix (`src/utils/keptGas.ts`).
-   - Name, appearance and training mode change no number, so they apply at once. The other changed settings wait in a notice until the person takes them. Pressure and depth inputs are stored in the display unit, so a unit that changed by itself would turn 3000 PSI into 3000 bar. Taking a unit converts them (`src/state/units.ts`), and so does changing one by hand in Settings.
+   - Changed settings apply at once (Jonah, 2026-12-23). Unless they are only the name, appearance or training mode, a notice lists what changed until the person closes it. Pressure and depth inputs are stored in the display unit, so they are converted with it (`src/state/units.ts`), as they are when a unit is changed by hand. A plan on screen goes away when a setting it was calculated with changes.
+   - Versions 1.3.0 to 1.5.0 keep the old value until the person takes the new one.
    - Nothing is sent or applied while Settings is open, because a value may be half typed. A record changed there is marked `typing` until Settings closes, so another tab does not send it either.
 7. **What can't be used is held, counted, and shown:** a value that fails its check, one from a newer version, or one dated more than a day ahead. Held records are tried again at each start and sync.
 

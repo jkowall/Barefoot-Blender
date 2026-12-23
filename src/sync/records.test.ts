@@ -14,9 +14,9 @@ import {
   refuse,
   restamp,
   retryHeld,
-  settingInUse,
+  settingBefore,
   settingValue,
-  takeSettings,
+  settingsSeen,
   waitingCount,
   type LocalChange,
   type RecordSet
@@ -322,15 +322,21 @@ describe("what cannot be used", () => {
 describe("a setting changed on another device", () => {
   const other = change(device("b"), [setting("pressureUnit", "bar")], NOW);
 
-  test("waits until the person takes it", () => {
+  test("is used at once, and the value before it is kept until the person has seen that", () => {
     const set = receive(receive(device("a"), versionsOf(other)), versionsOf(other));
-    expect([settingInUse(set, "pressureUnit"), settingValue(set, "pressureUnit")]).toEqual(["psi", "bar"]);
-    expect(settingInUse(takeSettings(set), "pressureUnit")).toBe("bar");
+    expect([settingBefore(set, "pressureUnit"), settingValue(set, "pressureUnit")]).toEqual(["psi", "bar"]);
+    expect(settingBefore(settingsSeen(set), "pressureUnit")).toBe("bar");
+  });
+
+  test("is told also when the number was cleared here", () => {
+    const cleared = change(device("a"), [setting("pricePerCuFtO2", null)], NOW - 1);
+    const set = receive(cleared, versionsOf(change(device("b"), [setting("pricePerCuFtO2", 2)], NOW)));
+    expect([settingBefore(set, "pricePerCuFtO2"), settingValue(set, "pricePerCuFtO2")]).toEqual([null, 2]);
   });
 
   test("gives way to one the person changes here afterwards", () => {
     const set = change(receive(device("a"), versionsOf(other)), [setting("pressureUnit", "psi")], NOW + 1);
-    expect([settingInUse(set, "pressureUnit"), settingValue(set, "pressureUnit")]).toEqual(["psi", "psi"]);
+    expect([settingBefore(set, "pressureUnit"), settingValue(set, "pressureUnit")]).toEqual(["psi", "psi"]);
     expect(waitingCount(set)).toBe(1);
   });
 });

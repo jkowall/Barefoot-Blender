@@ -23,9 +23,9 @@ import {
   historyOf,
   recordsFrom,
   retryHeld,
-  settingInUse,
+  settingBefore,
   settingValue,
-  takeSettings,
+  settingsSeen,
   waitingCount,
   type LocalChange,
   type RecordSet
@@ -97,7 +97,7 @@ const nameOf = (set: RecordSet, key: string): string => {
 
 const viewOf = (set: RecordSet, isSaved: boolean): Omit<SyncView, "running" | "outcome"> => {
   const held = { newer: 0, ahead: 0, invalid: 0 };
-  const unit = settingInUse(set, "pressureUnit") as PressureUnit;
+  const unit = settingValue(set, "pressureUnit") as PressureUnit;
   for (const { reason } of Object.values(set.held)) held[reason] += 1;
   return {
     accountId: set.pairing?.accountId,
@@ -108,9 +108,9 @@ const viewOf = (set: RecordSet, isSaved: boolean): Omit<SyncView, "running" | "o
       unsent === undefined ? [] : [{ kind: key.slice(0, key.indexOf("/")), name: nameOf(set, key), reason: unsent }]
     ),
     isSaved,
-    offered: Object.entries(SETTINGS)
-      .filter(([id]) => canonical(settingInUse(set, id)) !== canonical(settingValue(set, id)))
-      .map(([id, { label }]) => ({ id, label, from: describe(settingInUse(set, id), unit), to: describe(settingValue(set, id), unit) }))
+    changedElsewhere: Object.entries(SETTINGS)
+      .filter(([id]) => canonical(settingBefore(set, id)) !== canonical(settingValue(set, id)))
+      .map(([id, { label }]) => ({ id, label, from: describe(settingBefore(set, id), unit), to: describe(settingValue(set, id), unit) }))
   };
 };
 
@@ -143,7 +143,7 @@ export const startSync = (): void => {
           useSettingsStore.setState({ customGases: gases });
         }
         if (canonical(history) !== canonical(session.standardBlendHistory)) useSessionStore.setState({ standardBlendHistory: history });
-        showSettings(!atStart);
+        showSettings();
       });
     } catch {
       // Only the copy in the older keys could not be saved. The records are.
@@ -153,15 +153,15 @@ export const startSync = (): void => {
   };
 
   /**
-   * The settings this device goes by. The person chose them, here or in another tab. What came from
-   * another device is not among them until they take it. When a unit changes, the inputs change with it.
+   * The latest settings, from whichever device. When a unit changes, the inputs change with it. That goes
+   * for the start too: the change may have come just before the app was closed.
    */
-  const showSettings = (convert: boolean): void => {
+  const showSettings = (): void => {
     const before = currentSettings();
-    const wanted = Object.entries(SETTINGS).filter(([id, { read }]) => canonical(settingInUse(records.get(), id)) !== canonical(read(before)));
+    const wanted = Object.entries(SETTINGS).filter(([id, { read }]) => canonical(settingValue(records.get(), id)) !== canonical(read(before)));
     if (wanted.length === 0) return;
-    const { name, ...patch } = Object.assign({}, ...wanted.map(([id]) => patchFor(id, settingInUse(records.get(), id)))) as Partial<SyncedSettings>;
-    if (convert) useSessionStore.setState(convertInputs(useSessionStore.getState(), before, { ...before, ...patch }));
+    const { name, ...patch } = Object.assign({}, ...wanted.map(([id]) => patchFor(id, settingValue(records.get(), id)))) as Partial<SyncedSettings>;
+    useSessionStore.setState(convertInputs(useSessionStore.getState(), before, { ...before, ...patch }));
     if (name !== undefined) useProfileStore.setState({ name });
     useSettingsStore.setState(patch);
   };
@@ -228,7 +228,7 @@ export const startSync = (): void => {
   useSyncStore.setState({
     begin: (accountId) => void service.begin(accountId),
     now: () => void service.now(),
-    takeSettings: () => records.update(takeSettings),
+    settingsSeen: () => records.update(settingsSeen),
     setEditing: (next) => {
       if (editing === next) return;
       editing = next;

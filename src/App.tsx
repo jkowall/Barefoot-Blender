@@ -18,7 +18,7 @@ import TopOffTab from "./components/TopOffTab";
 import MultiGasTab from "./components/MultiGasTab";
 import UtilitiesTab from "./components/UtilitiesTab";
 import AppMenu from "./components/AppMenu";
-import { OfferedSettings } from "./components/OfferedSettings";
+import { ChangedSettings } from "./components/ChangedSettings";
 import SettingsPanel from "./components/SettingsPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SafetyAcknowledgement from "./components/SafetyAcknowledgement";
@@ -184,7 +184,7 @@ const App = (): JSX.Element => {
           <NavBar items={NAV_ITEMS} active={activeTab} onNavigate={openTab} />
 
           <main className="content">
-            {__SYNC__ && <OfferedSettings />}
+            {__SYNC__ && <ChangedSettings />}
             {activeTab === "standard" && (
               <StandardBlendTab
                 settings={settings}

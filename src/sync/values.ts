@@ -18,7 +18,7 @@ type SettingRule = {
   valid: (value: unknown) => boolean;
   read: (settings: Settings) => unknown;
   patch: (value: never) => Settings;
-  /** It gives no number on screen its meaning, so another device's change is used at once. */
+  /** It gives no number on screen its meaning, so another device's change is used without a notice. */
   immediate?: true;
 };
 

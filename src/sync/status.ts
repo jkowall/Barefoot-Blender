@@ -14,14 +14,14 @@ export type SyncView = {
   unsent: readonly { kind: string; name: string; reason: UnsentReason }[];
   /** False when the browser could not save the last change. */
   isSaved: boolean;
-  /** Settings another device changed, with what this one uses and what came. */
-  offered: readonly { id: string; label: string; from: string; to: string }[];
+  /** Settings another device changed, with what this one had and what it uses now, until the person has seen it. */
+  changedElsewhere: readonly { id: string; label: string; from: string; to: string }[];
 };
 
 type SyncActions = {
   begin: (accountId: string) => void;
   now: () => void;
-  takeSettings: () => void;
+  settingsSeen: () => void;
   /** Settings is open: what is typed there is not sent yet, and nothing changes under it. */
   setEditing: (editing: boolean) => void;
 };
@@ -34,10 +34,10 @@ export const useSyncStore = create<SyncView & SyncActions>()(() => ({
   held: { newer: 0, ahead: 0, invalid: 0 },
   unsent: [],
   isSaved: true,
-  offered: [],
+  changedElsewhere: [],
   begin: nothing,
   now: nothing,
-  takeSettings: nothing,
+  settingsSeen: nothing,
   setEditing: nothing
 }));
 

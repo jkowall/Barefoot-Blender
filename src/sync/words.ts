@@ -42,11 +42,11 @@ export const SYNC = {
   unsentTitle: "Not sent to your other devices",
   unsentReasons: { "too-large": "Too large to send", invalid: "Has a value the app cannot sync" },
   unsentKinds: { setting: "Setting", gas: "Gas", blend: "Blend" } as Readonly<Record<string, string>>,
-  offeredTitle: "Your settings changed on another device",
-  offeredBody:
-    "This device still uses the first value of each. If a pressure or depth unit changes, the numbers you have entered are converted to it.",
-  offeredChange: (label: string, from: string, to: string) => `${label}: ${from} to ${to}`,
-  take: "Use the new settings"
+  changedTitle: "Settings changed on another device",
+  changedBody:
+    "This device uses them now. Pressures and depths you have entered were converted to any new unit. A blend plan on screen may need calculating again.",
+  changedLine: (label: string, from: string, to: string) => `${label}: ${from} to ${to}`,
+  changedSeen: "OK"
 } as const;
 
 export const OUTCOMES: Readonly<Record<Exclude<SyncOutcome, "done">, string>> = {
