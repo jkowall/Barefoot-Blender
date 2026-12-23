@@ -16,6 +16,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		FB26610AEF564B4EAC9408A9 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAADB0EF16AB4D65B1A26050 /* App.swift */; };
 		F0A0DCB1B6F64721B6FD8F42 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D2E9CF6950F46DDAB152BDE /* CapacitorView.swift */; };
+		C4E17B9A2D5F4A60B8137E51 /* SignInPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D93A6C1F4E8B47A2905F2C64 /* SignInPlugin.swift */; };
 		DADE9AA5BF1B456797C04042 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FE5CAF48D534AFFA1C9E216 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
 
@@ -31,6 +32,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		CAADB0EF16AB4D65B1A26050 /* App.swift */ = {isa = PBXFileReference; name = "App.swift"; path = "App.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		6D2E9CF6950F46DDAB152BDE /* CapacitorView.swift */ = {isa = PBXFileReference; name = "CapacitorView.swift"; path = "CapacitorView.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
+		D93A6C1F4E8B47A2905F2C64 /* SignInPlugin.swift */ = {isa = PBXFileReference; name = "SignInPlugin.swift"; path = "SignInPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		8FE5CAF48D534AFFA1C9E216 /* SceneDelegate.swift */ = {isa = PBXFileReference; name = "SceneDelegate.swift"; path = "SceneDelegate.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
@@ -75,6 +77,7 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 				CAADB0EF16AB4D65B1A26050 /* App.swift */,
 				6D2E9CF6950F46DDAB152BDE /* CapacitorView.swift */,
+				D93A6C1F4E8B47A2905F2C64 /* SignInPlugin.swift */,
 				8FE5CAF48D534AFFA1C9E216 /* SceneDelegate.swift */,
 			);
 			path = App;
@@ -163,6 +166,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				FB26610AEF564B4EAC9408A9 /* App.swift in Sources */,
 				F0A0DCB1B6F64721B6FD8F42 /* CapacitorView.swift in Sources */,
+				C4E17B9A2D5F4A60B8137E51 /* SignInPlugin.swift in Sources */,
 				DADE9AA5BF1B456797C04042 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

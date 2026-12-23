@@ -57,7 +57,7 @@ Native builds (`npm run build:native`, which every mobile script uses) also need
 
 ## Sign-In in the iOS and Android Apps
 
-The provider's page opens in the phone's browser, not inside the app.
+The provider's page opens in the phone's browser, or on iOS in Apple's sign-in window. It never opens in the app's own web view.
 
 1. The app makes a random secret and opens `/api/auth/<provider>/start?native=<SHA-256 of the secret>`.
 2. After the provider answers, the Worker holds the verified identity in `blender_native_sign_ins` and shows a page with a **Return to the app** link. The link is `https://link.trimix-blender.com/return` and carries a single-use code. The phone opens it in Blender (see The Return Address).
@@ -78,6 +78,7 @@ The provider's page opens in the phone's browser, not inside the app.
 Any app can start a sign-in with a secret of its own, and the person would see the real Google or Apple page and Blender's name. So the code must come back to the real Blender app only. Any app can claim a URL scheme, but not this address:
 
 - iOS (Universal Links) and Android (App Links) each read a file under `https://link.trimix-blender.com/.well-known/`. It names the app and who signed it. `worker/appLinks.ts` serves both files.
+- **iOS uses `ASWebAuthenticationSession`** (`ios/App/App/SignInPlugin.swift`), which hands the address back to the app from iOS 17.4. It needs `webcredentials` next to `applinks`, in the file and in `App.entitlements`. On older versions, or when iOS refuses the address, Safari opens instead and the link is a Universal Link. Never use `SFSafariViewController` (`@capacitor/browser`) here: Apple doesn't let a link in it open an app, so the 1.4.0 (20) test build could not finish a sign-in.
 - The host differs from the website's because both systems keep a link in the browser when it leads to the host the browser is already on.
 - Chrome on Android also asks the server for the address when it opens the app, so the code reaches the Worker. Keep request URLs out of its logs.
 - If the phone doesn't open the app, the address shows a short page that says to try again. The code is not used up, and no other app gets it.

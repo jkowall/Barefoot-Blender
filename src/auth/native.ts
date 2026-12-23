@@ -1,12 +1,12 @@
 /**
  * Sign-in in the iOS and Android apps (worker/native.ts has the server's half). The provider's page
- * opens in the phone's browser. It ends on a page whose link opens this app with a single-use code, and
+ * opens in the phone's browser, or on iOS in Apple's sign-in window. It ends on a page whose link opens this app with a single-use code, and
  * the app redeems that code with a secret only it holds. The session token stays in the
  * phone's encrypted storage, the iOS Keychain or Android Keystore, and goes with every account request.
  */
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
-import { CapacitorHttp } from "@capacitor/core";
+import { Capacitor, CapacitorHttp, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { SecureStoragePlugin } from "capacitor-secure-storage-plugin";
 import { startUrl, type FetchLike } from "./client";
 import { isAccountOutcome, type AccountOutcome, type Provider } from "./types";
@@ -17,6 +17,19 @@ const API = "https://trimix-blender.com/api";
  * ios/App/App/App.entitlements and android/app/src/main/AndroidManifest.xml.
  */
 const RETURN_ADDRESS = "https://link.trimix-blender.com/return?";
+/** ios/App/App/SignInPlugin.swift, which also says why iOS does not use `Browser`. */
+const SignIn = registerPlugin<{
+  open(options: { url: string; returnHost: string; returnPath: string }): Promise<void>;
+  addListener(event: "closed", listener: () => void): Promise<PluginListenerHandle>;
+}>("SignIn");
+const isIos = (): boolean => Capacitor.getPlatform() === "ios";
+
+const openPage = (url: string): Promise<void> => {
+  if (!isIos()) return Browser.open({ url });
+  const { host, pathname } = new URL(RETURN_ADDRESS);
+  return SignIn.open({ url, returnHost: host, returnPath: pathname });
+};
+
 const TOKEN_KEY = "barefoot-blender-account-token";
 const PENDING_KEY = "barefoot-blender-sign-in";
 /** Kept outside the encrypted storage, so it goes when the app is deleted. */
@@ -112,7 +125,7 @@ export const startNativeSignIn = async (provider: Provider, linkTo?: string): Pr
   const pending: Pending = { secret, link: linkTo ?? null };
   await storeSecret(PENDING_KEY, JSON.stringify(pending));
   try {
-    await Browser.open({ url: `${startUrl(provider, undefined, API)}?native=${base64Url(new Uint8Array(digest))}` });
+    await openPage(`${startUrl(provider, undefined, API)}?native=${base64Url(new Uint8Array(digest))}`);
   } catch (cause) {
     await forgetSecret(PENDING_KEY);
     throw cause;
@@ -174,23 +187,24 @@ export const listenForNativeReturn = (onReturn: (outcome: AccountOutcome | undef
   // Set at once when the return arrives, so a browser that reports closing just after it is not taken
   // for a sign-in given up.
   let returning = false;
+  const closed = (): void => {
+    // The sign-in stays redeemable: the browser may also report this just before the return arrives.
+    void readPending().then((pending) => {
+      if (pending !== null && !returning) onReturn(undefined);
+    });
+  };
   const listeners = [
     App.addListener("appUrlOpen", ({ url }) => {
       returning = url.startsWith(RETURN_ADDRESS);
       void finishNativeSignIn(url).then((outcome) => {
         returning = false;
         if (outcome === null) return;
-        // On iOS the browser covers the app until it is closed. There may be none to close.
-        Browser.close().catch(() => undefined);
+        // On iOS the sign-in window has closed itself. Elsewhere there may be none to close.
+        if (!isIos()) Browser.close().catch(() => undefined);
         onReturn(outcome);
       });
     }),
-    Browser.addListener("browserFinished", () => {
-      // The sign-in stays redeemable: the browser may also report this just before the return arrives.
-      void readPending().then((pending) => {
-        if (pending !== null && !returning) onReturn(undefined);
-      });
-    })
+    isIos() ? SignIn.addListener("closed", closed) : Browser.addListener("browserFinished", closed)
   ];
   return () => {
     for (const listener of listeners) void listener.then(({ remove }) => remove());
