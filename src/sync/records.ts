@@ -326,12 +326,15 @@ export const waitingCount = (set: RecordSet): number => Object.values(set.record
 
 export type Batch = { pairing: string; accountId: string; deviceId: string; cursor: number; changes: PushedChange[] };
 
+/** What of the waiting changes to send. A full account takes only deletions, which make room. */
+export type Sending = "all" | "deletions" | "nothing";
+
 /** The oldest changes that wait, as many as fit in one call. */
-export const nextBatch = (set: RecordSet, pairing: Pairing): Batch => {
+export const nextBatch = (set: RecordSet, pairing: Pairing, sending: Sending = "all"): Batch => {
   const changes: PushedChange[] = [];
   let room = MAX_REQUEST_BYTES / 2;
   const waiting = Object.entries(set.records)
-    .filter(([, record]) => isWaiting(set, record))
+    .filter(([, record]) => isWaiting(set, record) && (sending === "all" || (sending === "deletions" && record.state === "deleted")))
     .sort(([, a], [, b]) => (a.hlc < b.hlc ? -1 : 1));
   for (const [key, { hlc, state, value }] of waiting) {
     const deleted = state === "deleted";

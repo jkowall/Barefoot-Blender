@@ -12,6 +12,8 @@ export type CallResult =
   | { kind: "entry-refused"; entry: VersionKey; reason: UnsentReason }
   /** The server holds these stamps with other content. */
   | { kind: "conflicting-version"; conflicts: readonly VersionKey[] }
+  /** The account holds all it may, so nothing of the batch was stored. */
+  | { kind: "full" }
   | { kind: "account-changed" | "signed-out" | "rate-limited" | "off" | "offline" | "server" };
 
 export type SyncCall = (batch: Batch) => Promise<CallResult>;
@@ -55,6 +57,7 @@ const resultFrom = (status: number, body: unknown, batch: Batch): CallResult => 
   if (status === 401) return { kind: "signed-out" };
   if (status === 429) return { kind: "rate-limited" };
   if (status === 503 && (answer.error === "sync-disabled" || answer.error === "accounts-disabled")) return { kind: "off" };
+  if (status === 507 && answer.error === "storage-full") return { kind: "full" };
   if (status === 409 && answer.error === "account-changed") return { kind: "account-changed" };
   if (status === 409 && answer.error === "conflicting-version" && Array.isArray(answer.conflicts) && answer.conflicts.every(isKey)) {
     return { kind: "conflicting-version", conflicts: answer.conflicts };

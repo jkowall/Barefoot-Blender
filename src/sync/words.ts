@@ -54,6 +54,7 @@ export const OUTCOMES: Readonly<Record<Exclude<SyncOutcome, "done">, string>> = 
   server: "Syncing failed because of a problem on the server. What is on this device is unchanged, and the app tries again by itself.",
   "rate-limited": "The server asked for a pause. The app tries again by itself.",
   storage: `This ${PLACE} could not save what the server sent, so none of it was used. Free some space on this device. The app tries again by itself.`,
+  full: "Your account has no room for more from Blender. Your changes wait on this device, and changes from your other devices still come here. To make room, delete blends you no longer need from Blend History. That deletes them on every device that syncs.",
   "account-changed": "Another tab changed the account, so syncing stopped. The app tries again by itself.",
   off: "Syncing is switched off on the server for now. What is on this device stays.",
   "signed-out": `Syncing is paused, because this ${PLACE} is signed out. Changes wait on this device until you sign in again.`,
@@ -68,6 +69,7 @@ export const menuLine = (view: SyncView): string => {
   if (view.accountId === undefined) return "Sign in, or manage your account";
   if (view.outcome === "signed-out" || view.outcome === "other-account") return "Syncing is paused";
   if (view.outcome === "storage" || !view.isSaved) return "Not enough space to sync";
+  if (view.outcome === "full") return "Your account is full";
   if (view.held.newer + view.held.ahead + view.held.invalid + view.unsent.length > 0) return "Some changes are not synced";
   if (view.outcome === "off") return "Syncing is switched off for now";
   return view.syncedAt === undefined ? SYNC.neverFinished : `${SYNC.lastSynced} ${formatSyncTime(view.syncedAt)}`;

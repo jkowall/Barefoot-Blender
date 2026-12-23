@@ -1,6 +1,6 @@
 /** One sync: calls the server until nothing waits here and nothing is left to read there. */
 import type { SyncCall } from "./call";
-import { TYPING_MS, applyPage, finishTyping, nextBatch, pair, refuse, restamp, retryHeld, waitingCount } from "./records";
+import { TYPING_MS, applyPage, finishTyping, nextBatch, pair, refuse, restamp, retryHeld, waitingCount, type Sending } from "./records";
 import type { RecordStore } from "./store";
 
 export type SyncOutcome =
@@ -14,6 +14,8 @@ export type SyncOutcome =
   | "account-changed"
   /** Signed in to another account than the one this device syncs with. Waits for the person. */
   | "other-account"
+  /** The account holds all it may. What the server had is here, and what is not a deletion waits here. */
+  | "full"
   /** The browser could not save what came. */
   | "storage";
 
@@ -41,18 +43,28 @@ export const runSync = async (options: RunOptions): Promise<SyncOutcome | "pause
   if (!store.commit((set) => retryHeld(finishTyping(set, now() - TYPING_MS), now()))) return "storage";
 
   let restamps = 0;
+  // Once the account is full only deletions go, and nothing once those are refused as well. Pages still
+  // come. When a deletion went, which makes room, the rest is tried once more.
+  let sending: Sending = "all";
+  let freed = false;
   for (;;) {
     if (isEditing()) return "paused";
     const { pairing } = store.get();
     // Another tab paired this device with another account.
     if (pairing === undefined || pairing.id !== pairingId) return "account-changed";
-    const batch = nextBatch(store.get(), pairing);
+    const batch = nextBatch(store.get(), pairing, sending);
     const result = await call(batch);
     if (store.get().pairing?.id !== pairingId) return "account-changed";
     switch (result.kind) {
       case "page":
         if (!store.commit((set) => (set.pairing?.id === pairingId ? applyPage(set, batch, result.page, now()) : set))) return "storage";
-        if (!result.page.more && waitingCount(store.get()) === 0) return "done";
+        if (sending === "deletions" && batch.changes.length > 0) freed = true;
+        if (result.page.more) break;
+        if (waitingCount(store.get()) === 0) return "done";
+        if (sending === "all" || nextBatch(store.get(), pairing, sending).changes.length > 0) break;
+        if (!freed) return "full";
+        sending = "all";
+        freed = false;
         break;
       case "entry-refused": {
         const { kind, id, hlc } = result.entry;
@@ -65,6 +77,11 @@ export const runSync = async (options: RunOptions): Promise<SyncOutcome | "pause
         restamps += 1;
         if (restamps > MAX_RESTAMPS) return "server";
         if (!store.commit((set) => restamp(set, result.conflicts, now()))) return "storage";
+        break;
+      case "full":
+        // Refusing a call that stores nothing makes no sense.
+        if (batch.changes.length === 0) return "server";
+        sending = sending === "all" ? "deletions" : "nothing";
         break;
       default:
         return result.kind;
