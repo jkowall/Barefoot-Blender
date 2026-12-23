@@ -1,10 +1,23 @@
 # Changelog
 
-## [Unreleased]
+## Unreleased
 
 ### Added
 
+- **Metric Tanks**: With pressure in bar, tanks are entered by water volume in liters and rated pressure in bar, such as 12 L at 232 bar, in Settings, the calculators, and Tank Conversion. Changing the rated pressure keeps the water volume. PSI mode is unchanged, and saved and synced tanks stay the same in either unit.
+- **Analyzed Mix**: Each blend in Blend History has a Record analysis button for the O2 and helium you measured in the tank. The blend then shows the analyzed mix with its maximum depth at your Max PPO2 and its contingency depth. Helium can stay empty if you did not measure it. The reading syncs with the blend. Version 1.4.0 or earlier on another device keeps the reading but does not show it.
+- **Corrected Pressures After a Bleed**: In GERG-2008 mode, Standard Blend now plans a fill that needs a bleed-down in one go: the corrected pressure to bleed to, then the corrected stop for each gas. Before, it showed only the ideal pressures and asked you to bleed and calculate again. Fill cost uses the corrected gas volumes too. Fills that need no bleed are unchanged.
 - **Tank Picture**: Standard Blend's plan opens with a picture of the tank, filled in order to each stop, with the pressure to stop at beside each gas. It shows the same stops as the list below it. Calculations are unchanged.
+
+### Changed
+
+- **Sign-Ins Stay in Their App**: A sign-in made in Blender no longer works in Choptima or Planner, and theirs no longer work in Blender. You stay signed in, and it is still one account in every app.
+- **Air Price**: Fill costs now charge air at the Top-Off Gas Price you enter. Before, the oxygen in air was charged at the pure O2 price, so $0.10 per cu ft became $0.29. The air inside banked nitrox and trimix is priced the same way, so a banked 32% costs the same as blending it from oxygen and air. This applies to Standard Blend, Top-Off, and Multi-Gas, whose cost ranking can change. Saved blends keep the cost they were saved with.
+
+### Fixed
+
+- **iPhone Keyboard on the Calculator Pages**: With the keyboard open, headings and rows no longer stay under the clock at the top of the screen. The strip behind the clock now stays in place when the keyboard slides the page up.
+- **Unfinished Sign-Ins from the Apps**: The server now forgets a sign-in that was started in the iOS or Android app and never finished within about half an hour. Before, it could stay until the next sign-in from an app.
 
 ## [1.4.0] - 2026-12-22
 

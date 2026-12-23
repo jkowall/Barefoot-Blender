@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { tankLayersOf, tankStopsOf } from "./tankPicture";
+import { calculateRealGasStandardBlend } from "./realGasBlend";
+import { realGasTankSteps, tankLayersOf, tankStopsOf } from "./tankPicture";
 
 const helium = { kind: "helium" as const, gasName: "Helium", stopPsi: 1800, changePsi: 1000 };
 const air = { kind: "topoff" as const, gasName: "Air", stopPsi: 3000, changePsi: 1200 };
@@ -21,6 +22,20 @@ describe("tankStopsOf", () => {
 
   test("has nothing to draw without steps", () => {
     expect(tankStopsOf([], 3000)).toEqual([]);
+  });
+});
+
+describe("realGasTankSteps", () => {
+  test("starts with the corrected bleed when the plan needs one", () => {
+    const plan = calculateRealGasStandardBlend(
+      { pressureUnit: "psi" },
+      { startO2: 21, startHe: 35, startPressure: 1000, targetO2: 32, targetHe: 10, targetPressure: 3000, topGasId: "air" },
+      { id: "air", name: "Air", o2: 21, he: 0 }
+    );
+    expect(plan.bleed).toBeDefined();
+    const stops = tankStopsOf(realGasTankSteps(plan), 1000);
+    expect(stops[0]).toMatchObject({ kind: "bleed", stopPsi: plan.bleed?.stopPressurePsi, changePsi: plan.bleed?.pressureChangePsi });
+    expect(stops.slice(1).map((stop) => stop.stopPsi)).toEqual(plan.steps.map((step) => step.stopPressurePsi));
   });
 });
 

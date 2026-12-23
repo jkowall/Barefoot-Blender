@@ -516,6 +516,11 @@
   gap: var(--bf-space-1);
 }
 
+/* A bleed has no temperature field beside it. */
+.bleed-step .real-gas-step-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .real-gas-step:not(.bleed-step) + .real-gas-step:not(.bleed-step) {
   padding-top: var(--bf-space-3);
   border-top: 1px solid var(--bf-line);
@@ -631,6 +636,11 @@
 .error-boundary-actions {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--bf-space-2);
+}
+
+.analyzed-mix {
+  display: grid;
   gap: var(--bf-space-2);
 }
 
@@ -1011,11 +1021,12 @@
   padding-left: 1.2em;
 }
 
-/* The header scrolls away on phones, so this keeps content from running under the clock. */
+/* The header scrolls away on phones, so this keeps content from running under the clock. An iPhone's keyboard
+   slides the page up by --page-slid (utils/clockStrip.ts), and this comes back down by as much. */
 .app::before {
   position: fixed;
   z-index: 5;
-  top: 0;
+  top: var(--page-slid, 0px);
   right: 0;
   left: 0;
   height: env(safe-area-inset-top);

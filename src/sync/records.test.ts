@@ -117,6 +117,9 @@ describe("merging", () => {
           blend(entry(`b${step}`)),
           remove("blend", `b${pick(step + 1)}`)
         ];
+        const shownBlends = historyOf(devices[at], now);
+        const analyzed = shownBlends[pick(shownBlends.length)];
+        if (analyzed !== undefined) made.push(blend({ ...analyzed, analysis: { o2: pick(50), he: pick(50) } }));
         devices[at] = change(devices[at], [made[pick(made.length)]], now);
         log.push(...versionsOf(devices[at]));
         if (random() < 0.3) devices[at] = receive(devices[at], shuffled(log, random).slice(0, pick(log.length + 1)));
@@ -205,6 +208,23 @@ describe("history", () => {
     expect(Object.entries(set.records).filter(([key, { state }]) => key.startsWith("blend/") && state !== "deleted")).toEqual([]);
   });
 
+  test("keeps an analyzed blend in its place on every device, and the later of two readings", () => {
+    const start = change(change(device("a"), [blend(entry("old"))], NOW), [blend(entry("new"))], NOW + 1);
+    const b = change(receive(device("b"), versionsOf(start)), [blend({ ...entry("old"), analysis: { o2: 31.5 } })], NOW + 2);
+    const a = change(start, [blend({ ...entry("old"), analysis: { o2: 31.8, he: 0 } })], NOW + 3);
+    for (const set of [receive(a, versionsOf(b)), receive(b, versionsOf(a))]) {
+      expect(historyOf(set, NOW).map(({ id, analysis }) => [id, analysis])).toEqual([["new", undefined], ["old", { o2: 31.8, he: 0 }]]);
+    }
+  });
+
+  test("does not bring back a removed blend when another device analyzes it", () => {
+    const start = change(device("a"), [blend(entry("gone"))], NOW);
+    const analyzed = change(receive(device("b"), versionsOf(start)), [blend({ ...entry("gone"), analysis: { o2: 32 } })], NOW + 5);
+    const removed = change(start, [remove("blend", "gone")], NOW + 1);
+    expect(historyIds(receive(removed, versionsOf(analyzed)))).toEqual([]);
+    expect(historyIds(receive(analyzed, versionsOf(removed)))).toEqual([]);
+  });
+
   test("shows a new entry though the clock once ran years ahead", () => {
     const future = change(device("a"), many(30), NOW + 900 * DAY_MS);
     expect(historyIds(change(future, many(1, 30), NOW))[0]).toBe("b30");
@@ -266,6 +286,7 @@ describe("what cannot be used", () => {
     ["a value out of range", version("gas", "g", at, { name: "G", o2: 140, he: 0, made: "" }), "invalid"],
     ["more oxygen and helium than fits", version("gas", "g", at, { name: "G", o2: 60, he: 60, made: "" }), "invalid"],
     ["a blend with such a mix", version("blend", "b", at, { ...entry("b"), targetO2: 60, targetHe: 60 }), "invalid"],
+    ["a blend with an analysis that can't be", version("blend", "b", at, { ...entry("b"), analysis: { o2: 60, he: 60 } }), "invalid"],
     ["a name too long", version("gas", "g", at, { name: "G".repeat(33), o2: 30, he: 0, made: "" }), "invalid"],
     ["a unit that does not exist", version("setting", "pressureUnit", at, "atm"), "invalid"],
     ["a blend without its steps", version("blend", "b", at, { ...entry("b"), steps: undefined }), "invalid"],

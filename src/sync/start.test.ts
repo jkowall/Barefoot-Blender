@@ -225,6 +225,43 @@ describe("the history", () => {
     const again = await openApp();
     expect(again.session.getState().standardBlendHistory.map(({ id }) => id)).toEqual(["after"]);
   });
+
+  test("keeps a blend in its place when its analysis is recorded, and sends it again", async () => {
+    const { session, read } = await openApp();
+    session.getState().addStandardBlendHistory(entry("a", "2026-12-20T10:00:00.000Z"));
+    session.getState().addStandardBlendHistory(entry("b", "2026-12-20T11:00:00.000Z"));
+    const added = read().records["blend/a"].hlc;
+    session.getState().setStandardBlendAnalysis("a", { o2: 18.2, he: 44.6 });
+    const shown = session.getState().standardBlendHistory;
+    expect(shown.map(({ id, analysis }) => [id, analysis])).toEqual([["b", undefined], ["a", { o2: 18.2, he: 44.6 }]]);
+    expect(shown[1]).not.toHaveProperty("made");
+    expect(read().records["blend/a"].hlc > added).toBe(true);
+    expect(read().records["blend/a"].value).toMatchObject({ made: added, analysis: { o2: 18.2, he: 44.6 } });
+    session.getState().setStandardBlendAnalysis("a", undefined);
+    expect(read().records["blend/a"].value).not.toHaveProperty("analysis");
+    expect((await openApp()).session.getState().standardBlendHistory.map(({ id }) => id)).toEqual(["b", "a"]);
+  });
+
+  test("keeps the place of a blend added and analyzed while sync was off", async () => {
+    store();
+    await openApp();
+    vi.useFakeTimers({ now: Date.now() + 60_000 });
+    try {
+      vi.resetModules();
+      const session = (await import("../state/session")).useSessionStore;
+      (await import("./whileOff")).listChangesWhileOff();
+      session.getState().addStandardBlendHistory(entry("first", "2026-12-21T10:00:00.000Z"));
+      vi.advanceTimersByTime(1000);
+      session.getState().addStandardBlendHistory(entry("second", "2026-12-21T11:00:00.000Z"));
+      vi.advanceTimersByTime(1000);
+      session.getState().setStandardBlendAnalysis("first", { o2: 18 });
+      vi.advanceTimersByTime(1000);
+      const history = (await openApp()).session.getState().standardBlendHistory;
+      expect(history.slice(0, 2).map(({ id, analysis }) => [id, analysis])).toEqual([["second", undefined], ["first", { o2: 18 }]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 test("a change made while sync was off keeps its own time", async () => {
@@ -311,6 +348,23 @@ describe("a change from another device", () => {
     expect(again.session.getState().standardBlend).toMatchObject({ startPressure: 0, targetPressure: 2900.75 });
     expect(again.session.getState().topOff).toMatchObject({ startPressure: 580.15, finalPressure: 2900.75 });
     expect(again.sync.getState().offered).toEqual([]);
+  });
+
+  test("to the tank, made in cu ft and PSI, is offered in liters and bar in bar mode", async () => {
+    store();
+    const { settings, sync, records, arrive } = await openApp();
+    arrive((set) => {
+      const paired = records.pair(set, "me", "p");
+      const other = records.change(records.pair(records.recordsFrom({}, [], "other", 0), "me", "q"), [{ kind: "setting", id: "tank", value: { size: 80, pressure: 3000 } }], Date.now());
+      const [change] = records.nextBatch(other, other.pairing!).changes.filter(({ id }) => id === "tank");
+      const page = { accepted: 0, cursor: 1, more: false, changes: [{ ...change, seq: 1, deviceId: "other" }] };
+      return records.applyPage(paired, { ...records.nextBatch(paired, paired.pairing!), changes: [] }, page, Date.now());
+    });
+    expect(sync.getState().offered).toEqual([
+      { id: "tank", label: "Tank defaults", from: "12.09 L @ 237 BAR (100 cu ft)", to: "11.1 L @ 207 BAR (80 cu ft)" }
+    ]);
+    sync.getState().takeSettings();
+    expect(settings.getState()).toMatchObject({ defaultTankSizeCuFt: 80, tankRatedPressure: 3000 });
   });
 
   test("waits while Settings is open", async () => {

@@ -55,8 +55,9 @@ import { useClearableNumber } from "./useClearableNumber";
 import { fromDisplayPressure, resolveFillPressureDisplay, toDisplayPressure } from "../utils/units";
 import { fillInputsOf, isSameFill, type FillInputs } from "../utils/fillInputs";
 import { resolveBlendPlanStopPressures } from "../utils/standardBlendPlan";
-import { tankStopsOf } from "../utils/tankPicture";
+import { realGasTankSteps, tankStopsOf } from "../utils/tankPicture";
 import { AccordionItem } from "./Accordion";
+import { AnalyzedMix } from "./AnalyzedMix";
 import { NumberInput } from "./NumberInput";
 import TankContextFields from "./TankContextFields";
 import TankPicture from "./TankPicture";
@@ -68,8 +69,7 @@ import { Notice } from "./Notice";
 const SENSITIVITY_RANGE_PSI = 300;
 const SENSITIVITY_STEP_PSI = 10;
 const SENSITIVITY_METRIC_STEP_PSI = 50;
-const IDEAL_SAME_PRESSURE_ERROR = "Target pressure matches start pressure.";
-const REAL_GAS_ONLY_WARNING = "Ideal partial-pressure plan has no pressure change; showing GERG-2008 corrected stop plan.";
+const REAL_GAS_ONLY_WARNING = "Ideal partial-pressure math has no plan for this fill; showing GERG-2008 corrected stop plan.";
 const stageTemperatureOrder: StandardBlendStageKind[] = ["helium", "oxygen", "topoff"];
 
 export const realGasResultToBlendResult = (realGasResult: RealGasBlendResult): BlendResult => {
@@ -82,15 +82,20 @@ export const realGasResultToBlendResult = (realGasResult: RealGasBlendResult): B
     };
   }
 
+  const { bleed } = realGasResult;
   return {
     success: true,
-    steps: realGasResult.steps.map((step) => ({
-      kind: step.kind,
-      amount: Math.max(0, step.pressureChangePsi),
-      gasName: step.gasName
-    })),
+    steps: [
+      ...(bleed ? [{ kind: "bleed" as const, amount: -bleed.pressureChangePsi, gasName: "Bleed" }] : []),
+      ...realGasResult.steps.map((step) => ({
+        kind: step.kind,
+        amount: Math.max(0, step.pressureChangePsi),
+        gasName: step.gasName
+      }))
+    ],
     warnings: [REAL_GAS_ONLY_WARNING],
-    errors: []
+    errors: [],
+    ...(bleed && { bleedPressure: bleed.stopPressurePsi })
   };
 };
 
@@ -174,9 +179,8 @@ export const selectStandardBlendResult = (
 ): StandardBlendResultSelection => {
   const useRealGasAsPrimary =
     realGasResult?.success === true &&
-    realGasResult.steps.length > 0 &&
-    !idealResult.success &&
-    idealResult.errors.includes(IDEAL_SAME_PRESSURE_ERROR);
+    (realGasResult.steps.length > 0 || realGasResult.bleed !== undefined) &&
+    !idealResult.success;
 
   return useRealGasAsPrimary && realGasResult
     ? { result: realGasResultToBlendResult(realGasResult), source: "realGas" }
@@ -366,14 +370,16 @@ export const resolveRealGasStopDisplay = (
   realGasResult: RealGasBlendResult | null,
   selectedTopGas: GasSelection | undefined
 ): RealGasStopDisplay => {
-  // additions is set once moles are solved, so a failure without it (bleed-down, invalid inputs,
+  // additions is set once moles are solved, so a failure without it (no workable plan, invalid inputs,
   // initial/settled envelope) is not a stage temperature problem and stage rows would mislead.
   if (!realGasResult || (!realGasResult.success && realGasResult.additions === undefined)) {
     return { rows: [] };
   }
 
+  // The solved additions name every stage. The ideal plan can bleed further or less and so add other
+  // gases, which must not show up as corrected stops.
   const rows = resolveRealGasStageTemperatureRows(
-    blendSteps,
+    realGasResult.additions === undefined ? blendSteps : undefined,
     realGasResult.steps,
     selectedTopGas,
     realGasResult.additions
@@ -423,6 +429,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
   const standardBlendHistory = useSessionStore((state) => state.standardBlendHistory);
   const setStandardBlend = useSessionStore((state) => state.setStandardBlend);
   const addStandardBlendHistory = useSessionStore((state) => state.addStandardBlendHistory);
+  const setStandardBlendAnalysis = useSessionStore((state) => state.setStandardBlendAnalysis);
   const removeStandardBlendHistory = useSessionStore((state) => state.removeStandardBlendHistory);
   const clearStandardBlendHistory = useSessionStore((state) => state.clearStandardBlendHistory);
   const [calculatedResult, setCalculatedResult] = useState<BlendResult | null>(null);
@@ -574,11 +581,9 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
       const settledTemperature = formatNumber(toDisplayTemperatureInput(settledTemperatureF, settings.temperatureUnit), 1);
       return {
         stops: tankStopsOf(
-          realGasResult.steps.map((step) => ({
-            kind: step.kind,
-            gasName: step.kind === "topoff" ? topGasName ?? step.gasName : step.gasName,
-            stopPsi: step.stopPressurePsi,
-            changePsi: step.pressureChangePsi
+          realGasTankSteps(realGasResult).map((step) => ({
+            ...step,
+            gasName: step.kind === "topoff" ? topGasName ?? step.gasName : step.gasName
           })),
           // As the gauge reads now. The plan's first change counts from this gas at the first stage's temperature.
           resultStartPressurePsi
@@ -949,6 +954,8 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
     selectedTopGas
   );
 
+  const realGasBleed = realGasResult?.bleed;
+
   const trainingMath = useMemo(() => {
     if (!trainingModeEnabled || !result?.success || !selectedTopGas || !baseVolumes) {
       return null;
@@ -1152,6 +1159,9 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
               {warning}
             </Notice>
           ))}
+          {result.success && result.steps.length > 0 && (
+            <div className="table-note">Analyze the tank after the fill, then record the reading in Blend History below.</div>
+          )}
           {trainingMath && baseVolumes && (
             <TrainingMathPanel
               title="Standard Blend Hand Math"
@@ -1160,6 +1170,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
               {result.bleedPressure !== undefined && (
                 <p>
                   The original start pressure was {formatPressure(startPressurePsi, settings.pressureUnit)}. The worksheet starts after the bleed-down, at {formatPressure(trainingMath.effectiveStartPressurePsi, settings.pressureUnit)}.
+                  {resultSource === "ideal" && realGasBleed && " This is the ideal bleed-down. To fill the tank, drain to the corrected pressure under GERG-2008 Corrected Stops."}
                 </p>
               )}
               {trainingMath.realGasPrimary ? (
@@ -1299,12 +1310,25 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
                   {error}
                 </Notice>
               ))}
-              {realGasResult.success && realGasResult.steps.length === 0 && (
+              {realGasResult.success && realGasResult.steps.length === 0 && !realGasBleed && (
                 <div className="table-note">No corrected gas additions required.</div>
               )}
-              {realGasStopDisplay.rows.length > 0 && (
+              {(realGasBleed || realGasStopDisplay.rows.length > 0) && (
                 <>
                   <ol className="result-list">
+                    {realGasBleed && (
+                      <li className="real-gas-step bleed-step">
+                        <div className="real-gas-step-main">
+                          <span>
+                            1. BLEED tank down to{" "}
+                            <strong>{formatPressure(realGasBleed.stopPressurePsi, settings.pressureUnit, 1)}</strong>
+                          </span>
+                        </div>
+                        <div className="real-gas-step-detail">
+                          {formatSignedPressure(realGasBleed.pressureChangePsi, settings.pressureUnit, 1)} at Initial Temp, Z {formatNumber(realGasBleed.z, 4)}
+                        </div>
+                      </li>
+                    )}
                     {realGasStopDisplay.rows.map((row, index) => {
                       const step = row.correctedStep;
                       const descriptor = row.kind === "topoff" ? "Top-off with" : "Add";
@@ -1312,7 +1336,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
                         <li className="real-gas-step" key={`${row.kind}-${row.gasName}`}>
                           <div className="real-gas-step-main">
                             <span>
-                              {index + 1}. {descriptor} {row.gasName}:{" "}
+                              {index + (realGasBleed ? 2 : 1)}. {descriptor} {row.gasName}:{" "}
                               <strong>
                                 {step
                                   ? formatPressure(step.stopPressurePsi, settings.pressureUnit, 1)
@@ -1341,7 +1365,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
                   </ol>
                   {realGasStopDisplay.footer === "summary" && (
                     <div className="table-note">
-                      Initial reference: {formatPressure(realGasResult.startHotPressurePsi, settings.pressureUnit, 1)}
+                      {realGasBleed ? "After the bleed" : "Initial reference"}: {formatPressure(realGasResult.startHotPressurePsi, settings.pressureUnit, 1)}
                       {realGasResult.startZ !== undefined && <> (Z {formatNumber(realGasResult.startZ, 4)})</>}. Final stage stop: {formatPressure(realGasResult.finalHotPressurePsi, settings.pressureUnit, 1)} for settled target {formatPressure(realGasResult.targetSettledPressurePsi, settings.pressureUnit, 1)}.
                     </div>
                   )}
@@ -1364,6 +1388,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
 
       <AccordionItem title="Cost Calculation" isOpen={costOpen} onToggle={() => setCostOpen((open) => !open)}>
         <TankContextFields
+          pressureUnit={settings.pressureUnit}
           tankSizeCuFt={standardBlend.tankSizeCuFt}
           tankRatedPressurePsi={standardBlend.tankRatedPressurePsi}
           defaultTankSizeCuFt={settings.defaultTankSizeCuFt}
@@ -1429,6 +1454,11 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
                       })
                       .join(", ")}
                   </div>
+                  <AnalyzedMix
+                    analysis={entry.analysis}
+                    settings={settings}
+                    onChange={(analysis) => setStandardBlendAnalysis(entry.id, analysis)}
+                  />
                   <div className="reverse-actions">
                     <Button onClick={() => applyHistory(entry)}>
                       Recreate

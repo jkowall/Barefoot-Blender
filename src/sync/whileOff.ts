@@ -26,8 +26,13 @@ export const listChangesWhileOff = (): void => {
   const add = (changes: readonly LocalChange[]): void => {
     if (changes.length === 0) return;
     const at = Date.now();
+    // An edit of a blend does not replace the change that added it, whose time gives the blend its place.
     const isReplaced = (listed: LocalChange): boolean =>
-      changes.some((made) => made.kind === listed.kind && ("clear" in made || (!("clear" in listed) && made.id === listed.id)));
+      changes.some(
+        (made) =>
+          made.kind === listed.kind &&
+          ("clear" in made || (!("clear" in listed) && made.id === listed.id && (made.kind !== "blend" || "deleted" in made)))
+      );
     localStorage.setItem(CHANGES_KEY, JSON.stringify([...read().filter((listed) => !isReplaced(listed)), ...changes.map((made) => ({ ...made, at }))]));
   };
   useSettingsStore.subscribe((after, before) => add(settingsChanges(after, before)));

@@ -1,4 +1,5 @@
 import type { BlendStep } from "./calculations";
+import type { RealGasBlendResult } from "./realGasBlend";
 
 /** One part of the fill: what is in the tank first, then each step of the plan. */
 export type TankStop = {
@@ -17,6 +18,17 @@ export const tankStopsOf = (steps: PlanStep[], startPsi: number): TankStop[] =>
   steps.length === 0 || startPsi <= 0 || steps[0].kind === "bleed"
     ? steps
     : [{ kind: "start", gasName: "", stopPsi: startPsi, changePsi: 0 }, ...steps];
+
+/** A corrected plan's steps, which hold its bleed apart from the gases it adds. */
+export const realGasTankSteps = ({ bleed, steps }: Pick<RealGasBlendResult, "bleed" | "steps">): PlanStep[] => [
+  ...(bleed ? [{ kind: "bleed" as const, gasName: "", stopPsi: bleed.stopPressurePsi, changePsi: bleed.pressureChangePsi }] : []),
+  ...steps.map((step) => ({
+    kind: step.kind,
+    gasName: step.gasName,
+    stopPsi: step.stopPressurePsi,
+    changePsi: step.pressureChangePsi
+  }))
+];
 
 export type TankLayer = {
   kind: TankStop["kind"];

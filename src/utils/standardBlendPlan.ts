@@ -23,8 +23,9 @@ export const resolveBlendPlanStopPressures = (
   idealStartPsi: number
 ): number[] => {
   if (resultSource === "realGas" && realGasResult) {
-    return realGasResult.steps.length === result.steps.length
-      ? realGasResult.steps.map((step) => step.stopPressurePsi)
+    const stops = [...(realGasResult.bleed ? [realGasResult.bleed] : []), ...realGasResult.steps];
+    return stops.length === result.steps.length
+      ? stops.map((stop) => stop.stopPressurePsi)
       : blendPlanStopPressures(result, realGasResult.startHotPressurePsi);
   }
   return blendPlanStopPressures(result, idealStartPsi);

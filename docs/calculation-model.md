@@ -101,6 +101,11 @@ Pressure and temperature handling:
    V_water_L = tank_cu_ft * 28.316846592 * 14.6959488 / rated_pressure_PSI
    ```
    This uses the same gauge-pressure ratio as the ideal tank conversion (section 5): tank size is the free gas between 0 PSI gauge and rated pressure. An aluminum 80 (80 cu ft at 3000 PSI) infers 11.10 L.
+
+   Bar mode asks for the water volume and uses the inverse. Tanks are always stored and synced as cu ft and PSI, rounded to two decimals, so 12 L at 232 bar is 97.03 cu ft at 3364.88 PSI:
+   ```
+   tank_cu_ft = V_water_L * rated_pressure_PSI / (14.6959488 * 28.316846592)
+   ```
 4. Use GERG-2008 density solving to convert start and target states into total moles:
    ```
    n_total = D_mol_per_L * V_water_L
@@ -118,8 +123,8 @@ Pressure and temperature handling:
 Supported envelope:
 - Temperature must be at least 250 K.
 - Pressure must not exceed 400 bar absolute.
-- Direct fills are corrected. If the ideal plan requires bleed-down, complete the bleed step first and recalculate from the post-bleed state.
-- From 0 PSI, the 1 atm residual of the start mix counts toward the target. When that residual makes the exact target unreachable (for example heliox or 100% O2 over an air residual, or a bank top-off that matches the target over a different residual), bleed-down cannot help, so GERG-2008 still plans the fill: it splits the gases as if the cylinder were empty, scales the additions so the settled pressure lands on the target, and warns with the mix the plan actually reaches (100% O2 over 1 atm of air ends near 99.6% O2). Hypoxic and high-O2 flags follow that reached mix. Purge the cylinder and set the start mix to the purge gas to reach the target exactly. Above 0 PSI, the same cases still ask for bleed-down or a different top-off gas.
+- Direct fills and bleed-down fills are corrected in one plan. When the start holds more of a gas than the target allows, the plan keeps the most start moles that leave every addition non-negative, and drains to the pressure those moles hold at Start Temp. The additions then start from that state. The bleed is worked out in moles, so its pressure differs from the ideal bleed. A bleed under 0.05 PSI cannot be metered and is skipped, and additions of 0.01 PSI or less are left out as in the ideal bleed plan. Cooling of the gas while it drains is not modeled: read the drain pressure once the cylinder is back at Start Temp.
+- From 0 PSI, the 1 atm residual of the start mix counts toward the target. When that residual makes the exact target unreachable (for example heliox or 100% O2 over an air residual, or a bank top-off that matches the target over a different residual), bleed-down cannot help, so GERG-2008 still plans the fill: it splits the gases as if the cylinder were empty, scales the additions so the settled pressure lands on the target, and warns with the mix the plan actually reaches (100% O2 over 1 atm of air ends near 99.6% O2). Hypoxic and high-O2 flags follow that reached mix. Purge the cylinder and set the start mix to the purge gas to reach the target exactly. Above 0 PSI, the same cases drain to 0 PSI first and then follow that plan.
 
 Top-Off GERG handling:
 1. Start pressure and goal pressure are interpreted at Start Temp. This intentionally assumes Settle Temp equals Start Temp for the Top-Off workflow.
@@ -148,8 +153,8 @@ Fill-cost volume:
 4. Tank size is treated as nominal capacity: the free gas between 0 PSI gauge and rated pressure, the same inference used for the GERG cylinder volume (11.10 L for 80 cu ft at 3000 PSI). Filling that cylinder with air from 0 PSI at 70 F adds about 77.4 cu ft, matching the 77.4 cu ft real-gas label of an 11.1 L aluminum 80. Entering a real-gas label such as 77.4 instead reads about 3.3% low.
 5. Moles scale linearly with cylinder volume while stop pressures do not, so editing tank size rescales the GERG-2008 volumes without recalculating stops.
 6. Real-gas volumes can be lower or higher than ideal. Helium-rich trimix reads lower because the mix Z is well above 1 (21/35 at 3000 PSI and 70 F has Z 1.1064, above pure helium at 1.0979). Mixes richer than about EAN50, such as EAN80 and pure oxygen, read higher because their Z is below 1 at fill pressure (EAN80 at 3000 PSI and 70 F has Z 0.9658).
-7. Standard Blend: when the ideal plan succeeds but GERG-2008 has no solution for the fill (for example, bleed-down is required first), Fill Cost falls back to the ideal pressure ratio and labels the fallback. Top-Off: when the GERG-2008 top-off has no solution, the Result card shows the error and Fill Cost shows no estimate.
-8. The solver starts an empty (0 PSI) cylinder from 1 atm of the start gas, so when the exact target is reachable, corrected stops and fill-cost volumes are both continuous between a 0 PSI and a slightly positive start. When that residual blocks the exact target, only an exactly empty start gets the residual-adjusted plan described above, which prices the gas it actually adds; a slightly positive start in the same case returns the bleed-down or top-off-gas error, and bleeding to 0 PSI and recalculating gives the adjusted plan.
+7. Standard Blend: when the ideal plan succeeds but GERG-2008 has no solution for the fill (for example, a temperature below 250 K), Fill Cost falls back to the ideal pressure ratio and labels the fallback. Top-Off: when the GERG-2008 top-off has no solution, the Result card shows the error and Fill Cost shows no estimate.
+8. The solver starts an empty (0 PSI) cylinder from 1 atm of the start gas, so when the exact target is reachable, corrected stops and fill-cost volumes are both continuous between a 0 PSI and a slightly positive start. When that residual blocks the exact target, the residual-adjusted plan described above prices the gas it actually adds, and a start above 0 PSI drains to 0 PSI and gets the same plan.
 9. With Z equal to 1, the total added GERG-2008 volume (and the single Top-Off line) reduces exactly to the ideal pressure ratio for every start state, because the cylinder volume inference and the ideal ratio both use gauge rated pressure and an empty start holds 1 atm. In exact plans, individual Standard Blend lines can still differ slightly, because GERG-2008 splits the gases by absolute partial pressure while the ideal plan uses gauge partial pressure; each line shifts by about tank_cu_ft * (target_fraction - start_fraction) * 14.6959488 / rated_pressure_PSI before the top-off split. Residual-adjusted empty-start plans split the target as if the cylinder were empty and scale every line by the same factor, so with Z equal to 1 each of their lines equals the ideal line.
 
 Reference implementation:
@@ -312,10 +317,14 @@ cu_ft = free_gas_liters / 28.316846592
 Fill cost uses the same tank conversion path:
 
 ```
-unit_price = O2_fraction * O2_price + He_fraction * He_price + N2_fraction * top_off_price
+added_O2_fraction = max(0, O2_fraction - N2_fraction * 21/79)
+air_fraction = O2_fraction + N2_fraction - added_O2_fraction
+unit_price = added_O2_fraction * O2_price + He_fraction * He_price + air_fraction * top_off_price
 line_cost = added_cu_ft * unit_price
 total_cost = sum(line_cost)
 ```
+
+Air costs the Top-Off Gas Price as entered, with nothing added for the oxygen in it. The air inside a banked nitrox or trimix is priced the same way: its N2 is taken to come from air, and only O2 beyond what that air brings costs the O2 price. A banked 32% therefore costs the same as blending it from oxygen and air. A mix with less O2 than its N2 would bring as air has no added O2. Multi-Gas ranks its options with the same prices.
 
 Liters are free gas liters at surface pressure. They are not metric cylinder water capacity liters.
 
@@ -330,7 +339,7 @@ Liters are free gas liters at surface pressure. They are not metric cylinder wat
 Training Mode is an educational display layer for classroom and self-study use.
 
 - Standard Blend shows cheat-sheet style formula cards for the hand-fill worksheet used for partial-pressure fills: pressure-percent points, helium first, oxygen add with top-off credit, and final top-off.
-- Bleed-down plans explain that the math is solved from the post-bleed starting pressure.
+- Bleed-down plans explain that the math is solved from the post-bleed starting pressure. In GERG-2008 mode the worksheet says to drain to the corrected pressure instead of its ideal one.
 - Top-Off What-If shows visual formula cards for the pressure-percent hand check for final O2, He, and N2.
 - Multi-Gas Blend shows visual formula cards for the needed added gas worksheet, a visual Pearson-square style guide for two-source nitrox cases, and pressure-percent source checks for more complex mixes. In GERG-2008 mode the hand check uses the ideal option that adds the same source gases as the selected corrected plan, and notes that its pressures differ from the corrected stops.
 - Utilities show formula substitutions for MOD, EAD, Best Mix, END, gas density, and tank pressure/volume conversion.
