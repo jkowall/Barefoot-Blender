@@ -70,10 +70,9 @@ jobs:
       - name: Sync iOS project
         run: npx cap sync ios
 
-      # Capacitor and the plugins are compiled here, before CodeQL starts watching,
-      # so that only the app's own Swift code is scanned.
+      # Runs before CodeQL starts, so that Capacitor and the plugins are not scanned.
       - name: Build the app and its dependencies
-        run: &build-ios |
+        run: |
           set -euo pipefail
           xcodebuild \
             -project ios/App/App.xcodeproj \
@@ -85,21 +84,44 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      # The second build must compile the app target again, or CodeQL sees no code.
-      - name: Remove the app target's build output
-        run: |
-          set -euo pipefail
-          rm -r "${DERIVED_DATA}/Build/Intermediates.noindex/App.build"
-          rm -r "${DERIVED_DATA}/Build/Products/Debug-iphonesimulator/App.app"
-
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
           languages: swift
           build-mode: manual
 
-      - name: Build the app for CodeQL
-        run: *build-ios
+      # A second xcodebuild here would compile every dependency again, because CodeQL's
+      # environment invalidates the first build. Checking only the app's own files against
+      # the modules built above keeps the scan to our code.
+      - name: Typecheck the app's Swift sources for CodeQL
+        run: |
+          set -euo pipefail
+          SDK_PATH="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          SDK_VERSION="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          PRODUCTS="${DERIVED_DATA}/Build/Products/Debug-iphonesimulator"
+
+          CLANG_FLAGS=()
+          for module_map in "${DERIVED_DATA}"/Build/Intermediates.noindex/GeneratedModuleMaps-iphonesimulator/*.modulemap; do
+            CLANG_FLAGS+=(-Xcc "-fmodule-map-file=${module_map}")
+          done
+          for headers in ios/App/CapApp-SPM/symlinks/capacitor-ios/Sources/*/include; do
+            CLANG_FLAGS+=(-Xcc "-I${headers}")
+          done
+
+          find ios/App/App -name '*.swift' -exec \
+            swiftc \
+            -typecheck \
+            -parse-as-library \
+            -swift-version 5 \
+            -D DEBUG \
+            -module-name App \
+            -sdk "${SDK_PATH}" \
+            -target "arm64-apple-ios${SDK_VERSION}-simulator" \
+            -I "${PRODUCTS}" \
+            -F "${PRODUCTS}" \
+            -F "${PRODUCTS}/PackageFrameworks" \
+            "${CLANG_FLAGS[@]}" \
+            {} +
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
