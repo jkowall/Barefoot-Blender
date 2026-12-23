@@ -47,11 +47,50 @@ jobs:
   analyze-swift:
     name: Analyze (swift)
     runs-on: macos-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
+    env:
+      DERIVED_DATA: ${{ github.workspace }}/ios/DerivedData
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build:native
+
+      - name: Sync iOS project
+        run: npx cap sync ios
+
+      # Capacitor and the plugins are compiled here, before CodeQL starts watching,
+      # so that only the app's own Swift code is scanned.
+      - name: Build the app and its dependencies
+        run: &build-ios |
+          set -euo pipefail
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "${DERIVED_DATA}" \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      # The second build must compile the app target again, or CodeQL sees no code.
+      - name: Remove the app target's build output
+        run: |
+          set -euo pipefail
+          rm -r "${DERIVED_DATA}/Build/Intermediates.noindex/App.build"
+          rm -r "${DERIVED_DATA}/Build/Products/Debug-iphonesimulator/App.app"
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
@@ -59,49 +98,8 @@ jobs:
           languages: swift
           build-mode: manual
 
-      - name: Typecheck native Swift sources for CodeQL
-        run: |
-          set -euo pipefail
-          STUB_DIR="$(mktemp -d)"
-          trap 'rm -rf "${STUB_DIR}"' EXIT
-
-          cat > "${STUB_DIR}/Capacitor.swift" <<'SWIFT'
-          import UIKit
-
-          public final class ApplicationDelegateProxy {
-              public static let shared = ApplicationDelegateProxy()
-
-              public func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-                  return false
-              }
-
-              public func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
-                  return false
-              }
-          }
-          SWIFT
-
-          SDK_PATH="$(xcrun --sdk iphonesimulator --show-sdk-path)"
-          SIMULATOR_ARCH="$(uname -m)"
-          SWIFT_TARGET="${SIMULATOR_ARCH}-apple-ios15.0-simulator"
-
-          swiftc \
-            -emit-module \
-            -module-name Capacitor \
-            -parse-as-library \
-            -sdk "${SDK_PATH}" \
-            -target "${SWIFT_TARGET}" \
-            "${STUB_DIR}/Capacitor.swift" \
-            -emit-module-path "${STUB_DIR}/Capacitor.swiftmodule"
-
-          swiftc \
-            -typecheck \
-            -parse-as-library \
-            -sdk "${SDK_PATH}" \
-            -target "${SWIFT_TARGET}" \
-            -I "${STUB_DIR}" \
-            ios/App/App/AppDelegate.swift \
-            ios/App/CapApp-SPM/Sources/CapApp-SPM/CapApp-SPM.swift
+      - name: Build the app for CodeQL
+        run: *build-ios
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
