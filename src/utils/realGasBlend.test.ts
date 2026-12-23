@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { StandardBlendInput, TopOffInput } from "../state/session";
 import type { GasSelection } from "./calculations";
-import { calculateStandardBlend } from "./calculations";
+import { calculateFillCostEstimate, calculateStandardBlend } from "./calculations";
 import {
   ATM_PRESSURE_PSI,
   KPA_PER_PSI,
@@ -22,6 +22,7 @@ import {
   type RealGasBlendResult,
   type RealGasTopOffResult
 } from "./realGasBlend";
+import { calculateRealGasMultiGasBlend } from "./realGasMultiGas";
 import { fahrenheitToKelvin } from "./temperature";
 import { toDisplayPressure } from "./units";
 
@@ -770,7 +771,7 @@ describe("calculateRealGasStandardBlend", () => {
     );
 
     expect(corrected.success).toBe(false);
-    expect(corrected.errors).toEqual(["GERG-2008 correction requires removing gas or changing the top-off gas."]);
+    expect(corrected.errors).toEqual(["No GERG-2008 fill or bleed-down reaches this target with the selected top-off gas. Change the top-off gas or the target."]);
     expect(corrected.residualAdjustedMix).toBeUndefined();
   });
 
@@ -780,18 +781,6 @@ describe("calculateRealGasStandardBlend", () => {
     expect(corrected.success).toBe(true);
     expect(corrected.residualAdjustedMix).toBeUndefined();
     expect(corrected.warnings.some((warning) => warning.startsWith("An empty cylinder"))).toBe(false);
-  });
-
-  test.each([
-    { label: "bleed-down", patch: { startPressure: 500, startO2: 18, startHe: 45, targetO2: 32, targetHe: 0 }, topGas: air, error: "GERG-2008 correction currently supports direct fills only. Complete the bleed-down step, then recalculate from the post-bleed state." },
-    { label: "split", patch: { startPressure: 500, startO2: 36, startHe: 0, targetO2: 32, targetHe: 0, topGasId: "ean32" }, topGas: { id: "ean32", name: "EAN32", o2: 32, he: 0 }, error: "GERG-2008 correction requires removing gas or changing the top-off gas." }
-  ])("still rejects a $label failure above 0 PSI", ({ patch, topGas, error }) => {
-    const corrected = calculateRealGasStandardBlend({ pressureUnit: "psi" }, standardTrimixInput(patch), topGas);
-
-    expect(corrected.success).toBe(false);
-    expect(corrected.errors).toEqual([error]);
-    expect(corrected.additions).toBeUndefined();
-    expect(corrected.residualAdjustedMix).toBeUndefined();
   });
 
   test("rejects an N2-free top gas when the target requires nitrogen", () => {
@@ -900,31 +889,6 @@ describe("calculateRealGasStandardBlend", () => {
 
     expect(corrected.success).toBe(true);
     expect(corrected.warnings.filter((warning) => warning.includes("above 400 K"))).toHaveLength(1);
-  });
-
-  test("rejects direct real-gas correction when the target needs bleed-down first", () => {
-    const inputs: StandardBlendInput = {
-      startPressure: 2000,
-      targetPressure: 3000,
-      targetO2: 21,
-      targetHe: 0,
-      startO2: 50,
-      startHe: 0,
-      tankSizeCuFt: 80,
-      tankRatedPressurePsi: 3000,
-      startTemperatureF: 70,
-      settledTemperatureF: 70,
-      stageTemperaturesF: {
-        topoff: 70
-      },
-      stageTemperatureTouched: {},
-      topGasId: "air"
-    };
-
-    const corrected = calculateRealGasStandardBlend({ pressureUnit: "psi" }, inputs, air);
-
-    expect(corrected.success).toBe(false);
-    expect(corrected.errors[0]).toContain("Complete the bleed-down step");
   });
 });
 
@@ -1475,15 +1439,15 @@ describe("real-gas fill volumes", () => {
     expect(coldStage.waterVolumeLiters).toBeCloseTo(base.waterVolumeLiters ?? 0, 9);
   });
 
-  test("omits planned moles when the fill needs bleed-down first", () => {
+  test("prices only the gas added after a bleed-down", () => {
     const result = calculateRealGasStandardBlend(
       { pressureUnit: "psi" },
       standardInput({ startPressure: 2000, startO2: 18, startHe: 45, targetO2: 32, targetHe: 0 }),
       air
     );
 
-    expect(result.success).toBe(false);
-    expect(result.additions).toBeUndefined();
+    expect(result.success).toBe(true);
+    expect(result.additions?.map((addition) => addition.moles)).toEqual(result.steps.map((step) => step.molesAdded));
   });
 
   test("rescales solved moles to the live tank context", () => {
@@ -1535,5 +1499,165 @@ describe("real-gas fill volumes", () => {
 
     expect(result.success).toBe(true);
     expect(result.startZ).toBeCloseTo(0.9997, 4);
+  });
+});
+
+describe("GERG-2008 Standard Blend bleed-down", () => {
+  const ean32: GasSelection = { id: "ean32", name: "EAN32", o2: 32, he: 0 };
+  const oxygen: GasSelection = { id: "oxygen", name: "Oxygen", o2: 100, he: 0 };
+  const bleedInput = (overrides: Partial<StandardBlendInput> = {}): StandardBlendInput => ({
+    startPressure: 1500,
+    targetPressure: 3000,
+    startO2: 32,
+    startHe: 35,
+    targetO2: 32,
+    targetHe: 10,
+    tankSizeCuFt: 80,
+    tankRatedPressurePsi: 3000,
+    startTemperatureF: 70,
+    settledTemperatureF: 70,
+    stageTemperaturesF: {},
+    stageTemperatureTouched: {},
+    topGasId: "air",
+    ...overrides
+  });
+  const solve = (input: StandardBlendInput, topGas: GasSelection, pressureUnit: "psi" | "bar" = "psi") =>
+    calculateRealGasStandardBlend({ pressureUnit }, input, topGas);
+
+  // Rebuild the cylinder from the displayed drain pressure and the added moles, without the planner.
+  const finishedFill = (input: StandardBlendInput, topGas: GasSelection) => {
+    const plan = solve(input, topGas);
+    const volume = tankWaterVolumeLiters(80, 3000);
+    const startFractions = gasFractionsFromPercents(input.startO2 ?? 0, input.startHe ?? 0);
+    const kept = gergDensityFromPressure(
+      fahrenheitToKelvin(input.startTemperatureF ?? 70),
+      gaugePsiToAbsoluteKpa(plan.bleed?.stopPressurePsi ?? Number.NaN),
+      startFractions
+    ).densityMolPerLiter * volume;
+    const gases = { helium: { o2: 0, he: 1, n2: 0 }, oxygen: { o2: 1, he: 0, n2: 0 }, topoff: gasFractionsFromPercents(topGas.o2, topGas.he) };
+    const moles = { o2: kept * startFractions.o2, he: kept * startFractions.he, n2: kept * startFractions.n2 };
+    for (const step of plan.steps) {
+      moles.o2 += step.molesAdded * gases[step.kind].o2;
+      moles.he += step.molesAdded * gases[step.kind].he;
+      moles.n2 += step.molesAdded * gases[step.kind].n2;
+    }
+    const total = moles.o2 + moles.he + moles.n2;
+    const settled = gergPressureFromDensity(
+      fahrenheitToKelvin(input.settledTemperatureF ?? 70),
+      total / volume,
+      { o2: moles.o2 / total, he: moles.he / total, n2: moles.n2 / total }
+    );
+    return {
+      plan,
+      o2: moles.o2 / total * 100,
+      he: moles.he / total * 100,
+      settledPsi: absoluteKpaToGaugePsi(settled.pressureKpa)
+    };
+  };
+
+  test.each([
+    { label: "excess helium", patch: {}, topGas: air, kinds: ["oxygen", "topoff"] },
+    { label: "excess oxygen", patch: { startPressure: 3000, startHe: 0, targetO2: 25, targetHe: 0 }, topGas: air, kinds: ["topoff"] },
+    { label: "a top gas richer than the target", patch: { startPressure: 3500, startO2: 21, startHe: 0, targetO2: 25, targetHe: 0 }, topGas: ean32, kinds: ["oxygen"] },
+    { label: "a nitrogen-free top gas", patch: { startPressure: 3000, startO2: 21, startHe: 0, targetHe: 0 }, topGas: oxygen, kinds: ["oxygen"] },
+    { label: "different start and settled temperatures", patch: { startTemperatureF: 95, settledTemperatureF: 60 }, topGas: air, kinds: ["oxygen", "topoff"] }
+  ])("lands on the target mix and settled pressure with $label", ({ patch, topGas, kinds }) => {
+    const input = bleedInput(patch);
+    const { plan, o2, he, settledPsi } = finishedFill(input, topGas);
+
+    expect(plan.success).toBe(true);
+    expect(plan.steps.map((step) => step.kind)).toEqual(kinds);
+    expect(plan.bleed?.pressureChangePsi).toBeCloseTo((plan.bleed?.stopPressurePsi ?? 0) - (input.startPressure ?? 0), 9);
+    expect(plan.residualAdjustedMix).toBeUndefined();
+    expect(o2).toBeCloseTo(input.targetO2 ?? 0, 3);
+    expect(he).toBeCloseTo(input.targetHe ?? 0, 3);
+    expect(settledPsi).toBeCloseTo(3000, 1);
+  });
+
+  test("bleeds to the same pressure and costs the same as the Multi-Gas planner", () => {
+    const prices = { pricePerCuFtO2: 1, pricePerCuFtHe: 3.5, pricePerCuFtTopOff: 0.1, tankSizeCuFt: 80, tankRatedPressure: 3000 };
+    const input = bleedInput();
+    const multiGas = calculateRealGasMultiGasBlend(
+      { pressureUnit: "psi" },
+      {
+        startPressure: 1500, targetPressure: 3000, startO2: 32, startHe: 35, targetO2: 32, targetHe: 10,
+        tankSizeCuFt: 80, tankRatedPressurePsi: 3000, startTemperatureF: 70, settledTemperatureF: 70,
+        sources: [air, oxygen, { id: "helium", name: "Helium", o2: 0, he: 100 }],
+        fillOrderMode: "auto"
+      },
+      prices
+    );
+
+    expect(multiGas.match).toBe("bleed");
+    expect(Math.abs((solve(input, air).bleed?.stopPressurePsi ?? 0) - (multiGas.bleedToPsi ?? 0))).toBeLessThan(0.5);
+
+    // Same gases at the same prices, with air at the top-off price as entered.
+    const plan = solve(input, air);
+    const cuFt = (kind: "oxygen" | "topoff"): number =>
+      realGasMolesToFreeGasCuFt(plan.steps.find((step) => step.kind === kind)?.molesAdded ?? 0, plan.waterVolumeLiters ?? 0, 80, 3000);
+    const cost = calculateFillCostEstimate(
+      [
+        { label: "Oxygen", gas: oxygen, pressurePsi: 0, volumeCuFt: cuFt("oxygen") },
+        { label: "Air", gas: air, pressurePsi: 0, volumeCuFt: cuFt("topoff") }
+      ],
+      prices
+    ).totalCost;
+    expect(cost).toBeCloseTo(cuFt("oxygen") + cuFt("topoff") * 0.1, 6);
+    expect(Math.abs(cost - multiGas.alternatives[0].estimatedCost)).toBeLessThan(0.02);
+  });
+
+  test("gives the same plan in bar", () => {
+    const psi = solve(bleedInput(), air);
+    const bar = solve(bleedInput({ startPressure: toDisplayPressure(1500, "bar"), targetPressure: toDisplayPressure(3000, "bar") }), air, "bar");
+
+    expect(bar.bleed?.stopPressurePsi).toBeCloseTo(psi.bleed?.stopPressurePsi ?? 0, 6);
+    expect(bar.steps[1]?.stopPressurePsi).toBeCloseTo(psi.steps[1]?.stopPressurePsi ?? 0, 6);
+  });
+
+  test("plans only the bleed when an overfilled tank already holds the target mix", () => {
+    const plan = solve(bleedInput({ startPressure: 3300, startHe: 0, targetHe: 0 }), air);
+
+    expect(plan.success).toBe(true);
+    expect(plan.steps).toEqual([]);
+    expect(plan.bleed?.stopPressurePsi).toBeCloseTo(3000, 1);
+    expect(plan.finalHotPressurePsi).toBeCloseTo(3000, 1);
+  });
+
+  test("drains to 0 and reports the reached mix when no start gas can stay", () => {
+    const input = bleedInput({ startPressure: 500, startO2: 18, startHe: 45, targetHe: 0 });
+    const plan = solve(input, air);
+    const fromEmpty = solve({ ...input, startPressure: 0 }, air);
+
+    expect(plan.success).toBe(true);
+    expect(plan.bleed?.stopPressurePsi).toBe(0);
+    expect(plan.residualAdjustedMix?.he).toBeGreaterThan(0);
+    expect(plan.steps.map((step) => step.stopPressurePsi)).toEqual(fromEmpty.steps.map((step) => step.stopPressurePsi));
+    expect(fromEmpty.bleed).toBeUndefined();
+  });
+
+  test("does not ask for a bleed too small to meter", () => {
+    const planned = solve(bleedInput(), air).bleed?.stopPressurePsi ?? 0;
+    const plan = solve(bleedInput({ startPressure: planned + 0.03 }), air);
+
+    expect(plan.success).toBe(true);
+    expect(plan.bleed).toBeUndefined();
+    expect(plan.steps.map((step) => step.kind)).toEqual(["oxygen", "topoff"]);
+  });
+
+  test("stage temperatures move the stops but not the bleed", () => {
+    const cool = solve(bleedInput(), air);
+    const hot = solve(bleedInput({ stageTemperaturesF: { oxygen: 100, topoff: 110 } }), air);
+
+    expect(hot.bleed).toEqual(cool.bleed);
+    expect(hot.finalHotPressurePsi).toBeGreaterThan(cool.finalHotPressurePsi);
+  });
+
+  test("still fails when neither filling nor bleeding reaches the target", () => {
+    const plan = solve(bleedInput({ startPressure: 500, startO2: 21, startHe: 0, targetO2: 25, targetHe: 0 }), ean32);
+
+    expect(plan.success).toBe(false);
+    expect(plan.bleed).toBeUndefined();
+    expect(plan.additions).toBeUndefined();
+    expect(plan.errors[0]).toContain("Change the top-off gas or the target.");
   });
 });
