@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.5.0] - 2026-12-22
 
 ### Added
 
@@ -11,14 +11,14 @@
 
 ### Changed
 
-- **Full Accounts**: The app is ready for a storage limit on synced data. If an account is ever full, Account says so, and changes wait on the device. No limit is switched on yet.
+- **Air Price**: Fill costs now charge air at the Top-Off Gas Price you enter. Before, the oxygen in air was charged at the pure O2 price, so $0.10 per cu ft became $0.29. The air inside banked nitrox and trimix is priced the same way, so a banked 32% costs the same as blending it from oxygen and air. This applies to Standard Blend, Top-Off, and Multi-Gas, whose cost ranking can change. Saved blends keep the cost they were saved with.
 - **Account Confirmation**: Linking a sign-in method and deleting the account ask you to sign in again if your last sign-in was more than 10 minutes ago. Signing in again with another account changes nothing.
 - **Sign-Ins Stay in Their App**: A sign-in made in Blender no longer works in Choptima or Planner, and theirs no longer work in Blender. You stay signed in, and it is still one account in every app.
-- **Air Price**: Fill costs now charge air at the Top-Off Gas Price you enter. Before, the oxygen in air was charged at the pure O2 price, so $0.10 per cu ft became $0.29. The air inside banked nitrox and trimix is priced the same way, so a banked 32% costs the same as blending it from oxygen and air. This applies to Standard Blend, Top-Off, and Multi-Gas, whose cost ranking can change. Saved blends keep the cost they were saved with.
+- **Full Accounts**: The app is ready for a storage limit on synced data. If an account is ever full, Account says so, and changes wait on the device. No limit is switched on yet.
 
 ### Fixed
 
-- **Sign-In on iPhone**: Signing in now returns to the app. In the 1.4.0 test build it ended on "Barefoot Blender did not open".
+- **Sign-In on iPhone**: Signing in now returns to the app. In the 1.4.0 test build it ended on a page that said the app did not open. The sign-in now opens in Apple's own sign-in window.
 - **iPhone Keyboard on the Calculator Pages**: With the keyboard open, headings and rows no longer stay under the clock at the top of the screen. The strip behind the clock now stays in place when the keyboard slides the page up.
 - **Unfinished Sign-Ins from the Apps**: The server now forgets a sign-in that was started in the iOS or Android app and never finished within about half an hour. Before, it could stay until the next sign-in from an app.
 
