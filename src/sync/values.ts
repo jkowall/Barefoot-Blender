@@ -4,9 +4,12 @@
  */
 import type { StandardBlendHistoryEntry } from "../state/session";
 import type { GasDefinition, SettingsSnapshot } from "../state/settings";
+import { PROFILE_NAME_MAX_LENGTH } from "../state/profile";
 import { GAS_NAME_MAX_LENGTH } from "../utils/gasNames";
 
-type Settings = Partial<SettingsSnapshot>;
+/** The name has a store of its own (src/state/profile.ts). */
+export type SyncedSettings = SettingsSnapshot & { name: string };
+type Settings = Partial<SyncedSettings>;
 
 type SettingRule = {
   /** What Settings calls it. */
@@ -15,6 +18,10 @@ type SettingRule = {
   valid: (value: unknown) => boolean;
   read: (settings: Settings) => unknown;
   patch: (value: never) => Settings;
+  /** Its name among the settings all Barefoot apps share. It then syncs as one of those and not as a record of Blender's. */
+  shared?: string;
+  /** It gives no number on screen its meaning, so another device's change is used without a notice. */
+  immediate?: true;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -24,7 +31,7 @@ const isText = (value: unknown): value is string => typeof value === "string";
 const optional = (check: (value: unknown) => boolean) => (value: unknown): boolean => value === undefined || check(value);
 const atLeast = (min: number) => (value: unknown): boolean => value === null || (isNumber(value) && value >= min);
 
-const choice = <K extends "pressureUnit" | "depthUnit" | "temperatureUnit" | "gasModel">(
+const choice = <K extends "pressureUnit" | "depthUnit" | "temperatureUnit" | "gasModel" | "appearance">(
   key: K,
   label: string,
   untouched: SettingsSnapshot[K],
@@ -35,6 +42,14 @@ const choice = <K extends "pressureUnit" | "depthUnit" | "temperatureUnit" | "ga
   valid: (value) => (values as readonly unknown[]).includes(value),
   read: (settings) => settings[key],
   patch: (value) => ({ [key]: value })
+});
+
+const yesOrNo = (key: "oxygenIsNarcotic" | "trainingModeEnabled", label: string): SettingRule => ({
+  label,
+  untouched: false,
+  valid: (value) => typeof value === "boolean",
+  read: (settings) => settings[key],
+  patch: (value: boolean) => ({ [key]: value })
 });
 
 /** A cleared number is null in a record, because JSON has no undefined. */
@@ -50,24 +65,15 @@ const amount = (
   patch: (value: number | null) => ({ [key]: value ?? undefined })
 });
 
-/**
- * The settings that sync, each merged on its own. Appearance and training mode stay on the device: a
- * phone in sunlight should not switch a tablet indoors.
- */
+/** Every setting syncs, each merged on its own. */
 export const SETTINGS: Readonly<Record<string, SettingRule>> = {
-  pressureUnit: choice("pressureUnit", "Pressure unit", "psi", ["psi", "bar"]),
-  depthUnit: choice("depthUnit", "Depth unit", "ft", ["ft", "m"]),
-  temperatureUnit: choice("temperatureUnit", "Temperature unit", "f", ["f", "c"]),
+  pressureUnit: { ...choice("pressureUnit", "Pressure unit", "psi", ["psi", "bar"]), shared: "units.pressure" },
+  depthUnit: { ...choice("depthUnit", "Depth unit", "ft", ["ft", "m"]), shared: "units.depth" },
+  temperatureUnit: { ...choice("temperatureUnit", "Temperature unit", "f", ["f", "c"]), shared: "units.temperature" },
   gasModel: choice("gasModel", "Gas model", "gerg2008", ["ideal", "gerg2008"]),
   defaultMaxPPO2: amount("defaultMaxPPO2", "Max PPO2", 1.4),
   defaultContingencyPPO2: amount("defaultContingencyPPO2", "Contingency PPO2", 1.6),
-  oxygenIsNarcotic: {
-    label: "Oxygen is narcotic",
-    untouched: false,
-    valid: (value) => typeof value === "boolean",
-    read: (settings) => settings.oxygenIsNarcotic,
-    patch: (value: boolean) => ({ oxygenIsNarcotic: value })
-  },
+  oxygenIsNarcotic: yesOrNo("oxygenIsNarcotic", "Oxygen is narcotic"),
   pricePerCuFtO2: amount("pricePerCuFtO2", "O2 price", 1),
   pricePerCuFtHe: amount("pricePerCuFtHe", "He price", 3.5),
   pricePerCuFtTopOff: amount("pricePerCuFtTopOff", "Top-off price", 0.1),
@@ -81,8 +87,23 @@ export const SETTINGS: Readonly<Record<string, SettingRule>> = {
       defaultTankSizeCuFt: value.size ?? undefined,
       tankRatedPressure: value.pressure ?? undefined
     })
-  }
+  },
+  name: {
+    label: "Name",
+    untouched: "",
+    valid: (value) => isText(value) && value.length <= PROFILE_NAME_MAX_LENGTH,
+    read: (settings) => settings.name,
+    patch: (value: string) => ({ name: value }),
+    shared: "name",
+    immediate: true
+  },
+  appearance: { ...choice("appearance", "Appearance", "dark", ["dark", "sunlight", "device"]), shared: "theme", immediate: true },
+  trainingModeEnabled: { ...yesOrNo("trainingModeEnabled", "Training mode"), immediate: true }
 };
+
+/** A value as the apps share it: they have no empty name, only a cleared one. */
+export const toShared = (value: unknown): string | null => (typeof value === "string" ? value.trim() : "") || null;
+export const fromShared = (id: string, value: unknown): unknown => (id === "name" && value === null ? "" : value);
 
 export const patchFor = (id: string, value: unknown): Settings => SETTINGS[id]?.patch(value as never) ?? {};
 

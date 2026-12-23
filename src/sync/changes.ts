@@ -20,6 +20,9 @@ export const settingsChanges = (after: SettingsSnapshot, before: SettingsSnapsho
   return [...changes, ...[...earlier.keys()].map((id): LocalChange => ({ kind: "gas", id, deleted: true }))];
 };
 
+export const nameChanges = (after: string, before: string): LocalChange[] =>
+  after === before ? [] : [{ kind: "setting", id: "name", value: after }];
+
 export const historyChanges = (
   after: readonly StandardBlendHistoryEntry[],
   before: readonly StandardBlendHistoryEntry[]

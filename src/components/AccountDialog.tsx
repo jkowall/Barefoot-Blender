@@ -1,21 +1,27 @@
-import { Button, Callout, CloseIcon, ConfirmDialog, DeleteIcon, DialogFrame, IconButton } from "barefoot-design";
+import { Button, Callout, CloseIcon, ConfirmDialog, DeleteIcon, DialogFrame, IconButton, SegmentedChoice, Toggle } from "barefoot-design";
 import { useCallback, useEffect, useId, useRef, useState, type JSX } from "react";
 import {
   ACCOUNT,
   ACTION_MESSAGES,
+  EMAIL,
   FAILURE_MESSAGES,
   OUTCOME_MESSAGES,
   PROVIDERS,
   clearAccountOutcome,
   confirmUrl,
   createAccountClient,
+  forgetEmailChoice,
+  holdEmailChoice,
   listIsFor,
   peekAccountOutcome,
+  readEmailChoice,
   startUrl,
+  type AccountEmails,
   type AccountResult,
   type AccountSession,
   type Provider
 } from "../auth";
+import { EMAIL_WORDING } from "../auth/words";
 import { nativeClientOptions, startNativeSignIn } from "../auth/native";
 import { useSyncStore } from "../sync/status";
 import { OUTCOMES, SYNC } from "../sync/words";
@@ -46,10 +52,26 @@ type View =
       // Whether the sign-in is recent enough to link a method or delete the account.
       confirmed: boolean;
       providers: readonly Provider[];
+      // Missing from a server that keeps no addresses.
+      email?: AccountEmails;
       sessions: readonly AccountSession[] | "failed";
     };
 
 type Message = (typeof OUTCOME_MESSAGES)[keyof typeof OUTCOME_MESSAGES];
+
+/**
+ * Tells the account what the person chose on the sign-in screen. Without that, one that was never told
+ * of the choice is told by this dialog, which shows it on. The server lets no default undo a choice.
+ */
+const settleEmailChoice = async (email: AccountEmails | undefined, sessionId: string): Promise<AccountEmails | undefined> => {
+  if (email === undefined) return undefined;
+  const made = readEmailChoice();
+  if (made === null && email.wantsEmail !== null) return email;
+  const stored = await client.chooseEmail(made ?? { wanted: true, chosen: false }, EMAIL_WORDING, sessionId);
+  if (!stored.ok) return email;
+  forgetEmailChoice();
+  return stored.value;
+};
 
 /**
  * What the account server says now. No answer to the health check reads as not available, unless this
@@ -81,12 +103,63 @@ const readView = async (seenOnRef: { current: boolean }): Promise<View> => {
     sessionId: session.value.sessionId,
     confirmed: session.value.confirmed,
     providers: session.value.providers,
+    email: await settleEmailChoice(session.value.email, session.value.sessionId),
     sessions: sessions.ok ? sessions.value : "failed"
   };
 };
 
 const formatTime = (time: number): string =>
   new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+type EmailPartProps = {
+  email: AccountEmails;
+  names: Names;
+  providers: readonly Provider[];
+  busy: boolean;
+  onAdd: () => void;
+  onChoose: (wanted: boolean) => void;
+  onContact: (email: AccountEmails["emails"][number]) => void;
+};
+
+const EmailPart = ({ email, names, providers, busy, onAdd, onChoose, onContact }: EmailPartProps): JSX.Element => {
+  const { emails, contact, wantsEmail } = email;
+  // Apple gives the address only at the very first sign-in, so asking it again would bring nothing.
+  const canAdd = providers.includes("google") && !emails.some(({ provider }) => provider === "google");
+  return (
+    <section className="account-part">
+      <h3>{EMAIL.title}</h3>
+      {emails.length === 0 && <p>{EMAIL.none}</p>}
+      {emails.map(({ provider, address, relay }) => (
+        <div key={provider}>
+          <p className="account-name account-address">{address}</p>
+          <p className="table-note">{[EMAIL.from(names[provider]), ...(relay ? [EMAIL.relay] : [])].join(". ")}</p>
+        </div>
+      ))}
+      {canAdd && (
+        <>
+          <div className="account-buttons">
+            <Button disabled={busy} onClick={onAdd}>
+              {EMAIL.add(names.google)}
+            </Button>
+          </div>
+          <p className="table-note">{EMAIL.addHint}</p>
+        </>
+      )}
+      {emails.length > 1 && contact !== null && (
+        <SegmentedChoice
+          label={EMAIL.contactTitle}
+          onChange={(picked) => {
+            const chosen = emails.find(({ provider }) => provider === picked);
+            if (!busy && chosen !== undefined) onContact(chosen);
+          }}
+          options={emails.map(({ provider }) => ({ value: provider, label: names[provider] }))}
+          value={contact}
+        />
+      )}
+      <Toggle checked={wantsEmail === true} description={EMAIL.description} disabled={busy} label={EMAIL.label} onChange={onChoose} />
+    </section>
+  );
+};
 
 type AccountDialogProps = { onClose: () => void };
 
@@ -106,6 +179,8 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
   const [cameBackWith] = useState(peekAccountOutcome);
   // The person chose something that needs a recent sign-in, and is asked for one.
   const [askingAgain, setAskingAgain] = useState(cameBackWith === "confirm-first" || cameBackWith === "confirm-other");
+  // On until the person turns it off, on the sign-in screen or later in the account.
+  const [emailChoice, setEmailChoice] = useState({ wanted: true, chosen: false });
   const isPaired = useSyncStore((state) => state.accountId !== undefined);
   // Each message has its own key, so one that reads the same as the last is still announced.
   const [message, setMessage] = useState<{ value: Message; key: number } | null>(
@@ -167,6 +242,10 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
 
   // With the session this view shows, links the provider to its account, or confirms it, and no other.
   const signIn = (provider: Provider, { link, confirm }: { link?: string; confirm?: string } = {}): void => {
+    if (view.kind === "signed-out" && !holdEmailChoice(emailChoice)) {
+      setMessage((last) => ({ value: { tone: "caution", text: EMAIL.notStored }, key: (last?.key ?? 0) + 1 }));
+      return;
+    }
     setBusy(true);
     if (!native) {
       window.location.assign(confirm === undefined ? startUrl(provider, link) : confirmUrl(provider, confirm));
@@ -240,6 +319,13 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
                 <p>{ACCOUNT.intro}</p>
                 <p>{view.sync || isPaired ? `${SYNC.accountHolds} ${SYNC.signInNote}` : ACCOUNT.recordsStay}</p>
                 {isPaired && <p>{OUTCOMES["signed-out"]}</p>}
+                <Toggle
+                  checked={emailChoice.wanted}
+                  description={EMAIL.description}
+                  disabled={busy}
+                  label={EMAIL.label}
+                  onChange={(wanted) => setEmailChoice({ wanted, chosen: true })}
+                />
                 <div className="account-buttons">
                   {PROVIDERS.map((provider) => (
                     <Button disabled={busy} key={provider} onClick={() => signIn(provider)}>
@@ -257,6 +343,25 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
                   <SyncPanel accountId={view.accountId} busy={busy} onAddToOther={() => setAddingTo(view.accountId)} />
                 ) : (
                   <p>{ACCOUNT.recordsStay}</p>
+                )}
+
+                {view.email !== undefined && (
+                  <EmailPart
+                    busy={busy}
+                    email={view.email}
+                    names={view.names}
+                    onAdd={() => signIn("google", { confirm: view.sessionId })}
+                    onChoose={(wanted) =>
+                      void act(
+                        () => client.chooseEmail({ wanted, chosen: true }, EMAIL_WORDING, view.sessionId),
+                        wanted ? ACTION_MESSAGES.emailOn : ACTION_MESSAGES.emailOff
+                      )
+                    }
+                    onContact={({ provider, address }) =>
+                      void act(() => client.chooseContact(provider, view.sessionId), ACTION_MESSAGES.contact(address))
+                    }
+                    providers={view.providers}
+                  />
                 )}
 
                 <section className="account-part">

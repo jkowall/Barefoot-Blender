@@ -9,6 +9,8 @@ import {
   type PressureUnit,
   type TemperatureUnit
 } from "../state/settings";
+import { useSyncStore } from "../sync/status";
+import { SYNC } from "../sync/words";
 import { useProfileStore } from "../state/profile";
 import { changeUnits } from "../state/units";
 import { formatPercentage } from "../utils/format";
@@ -48,6 +50,9 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
   const settings = useSettingsStore();
   const name = useProfileStore((state) => state.name);
   const setName = useProfileStore((state) => state.setName);
+  const isSyncing = useSyncStore((state) => state.accountId !== undefined);
+  const isAppearanceHere = useSyncStore((state) => state.isAppearanceHere);
+  const keepAppearanceHere = useSyncStore((state) => state.keepAppearanceHere);
   const titleId = useId();
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [gasToRemove, setGasToRemove] = useState<GasDefinition | null>(null);
@@ -97,6 +102,16 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
         <div className="settings-content">
           {activeTab === "general" && (
             <>
+              <div className="section-title">Global settings</div>
+              {__SYNC__ && <p className="table-note">{SYNC.globalNote}</p>}
+              <TextField
+                label="Name (optional)"
+                name="profile-name"
+                hint="Your initials show on the menu button. Your name stays on this device unless you turn on sync."
+                value={name}
+                onChange={setName}
+              />
+
               <div className="section-title">Appearance</div>
               <SegmentedChoice
                 label="Appearance"
@@ -106,14 +121,14 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
                 onChange={setAppearance}
               />
 
-              <div className="section-title">You</div>
-              <TextField
-                label="Name (optional)"
-                name="profile-name"
-                hint="Your initials show on the menu button. Your name stays on this device and is never synced or sent."
-                value={name}
-                onChange={setName}
-              />
+              {__SYNC__ && isSyncing && (
+                <Toggle
+                  label={SYNC.appearanceHere}
+                  description={SYNC.appearanceHereNote}
+                  checked={isAppearanceHere}
+                  onChange={keepAppearanceHere}
+                />
+              )}
 
               <div className="section-title">Units</div>
               <div className="grid two">
@@ -137,7 +152,7 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
                 />
               </div>
 
-              <div className="section-title">Calculation Model</div>
+              <div className="section-title">Blender settings</div>
               <SelectField
                 label="Gas model"
                 value={settings.gasModel}

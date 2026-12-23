@@ -6,8 +6,8 @@
  * name the current pairing with an account. So the two can never be saved apart.
  */
 import type { StandardBlendHistoryEntry } from "../state/session";
-import type { GasDefinition, SettingsSnapshot } from "../state/settings";
-import { formatStamp, isAhead, legacyStamp, nextStamp, stampMs } from "./stamp";
+import type { GasDefinition } from "../state/settings";
+import { LEGACY_MS, formatStamp, isAhead, legacyStamp, nextStamp, stampMs } from "./stamp";
 import {
   DELETABLE_KINDS,
   MAX_BODY_BYTES,
@@ -15,11 +15,13 @@ import {
   MAX_REQUEST_BYTES,
   SYNC_KINDS,
   type PushedChange,
+  type SharedChange,
+  type SharedSetting,
   type SyncKind,
   type SyncPage,
   type VersionKey
 } from "./transport";
-import { BUILT_IN_GAS, SETTINGS, canonical, checkValue, type BlendValue, type GasValue } from "./values";
+import { BUILT_IN_GAS, SETTINGS, canonical, checkValue, fromShared, toShared, type BlendValue, type GasValue, type SyncedSettings } from "./values";
 
 /** How many blends the history shows. */
 export const HISTORY_LIMIT = 30;
@@ -39,9 +41,14 @@ export type SyncRecord = {
    */
   state?: "deleted" | "dropped" | "hidden";
   value?: unknown;
-  /** For a setting changed on another device: the value in use here until the person takes the new one. */
+  /**
+   * For a setting changed on another device: the value this device had, until the person closes the notice
+   * that says so. Versions 1.3.0 to 1.5.0 go on using it until the person takes the new one.
+   */
   use?: unknown;
-  /** The pairing whose account has this version. */
+  /** For the appearance: the person keeps it on this device, so it is neither sent nor replaced. */
+  here?: true;
+  /** The pairing whose account has this version, as `sentMark` writes it. */
   sent?: string;
   /** Why it stays on this device. */
   unsent?: UnsentReason;
@@ -78,6 +85,13 @@ const splitKey = (key: string): { kind: SyncKind; id: string } => {
   const slash = key.indexOf("/");
   return { kind: key.slice(0, slash) as SyncKind, id: key.slice(slash + 1) };
 };
+
+const sharedNameOf = (key: string): string | undefined => (key.startsWith("setting/") ? SETTINGS[splitKey(key).id]?.shared : undefined);
+/**
+ * What `sent` holds once the account has a record. A shared setting has a mark of its own: versions 1.3.0
+ * to 1.5.0 sent it as a record of Blender's, where the other apps do not find it, so it goes once more.
+ */
+const sentMark = (key: string, pairing: string): string => (sharedNameOf(key) === undefined ? pairing : `${pairing}+shared`);
 
 const byteLength = (text: string): number => new TextEncoder().encode(text).length;
 const bodyOf = (value: unknown): string => JSON.stringify({ v: 1, value });
@@ -154,7 +168,7 @@ export const mergeSets = (mine: RecordSet, stored: RecordSet): RecordSet => {
   const records = { ...recordsOf(mine) };
   for (const [key, record] of Object.entries(recordsOf(stored))) {
     const own = records[key];
-    records[key] = own === undefined ? record : mergeRecord(own, record, pairing?.id);
+    records[key] = own === undefined ? record : mergeRecord(own, record, pairing && sentMark(key, pairing.id));
   }
   const clock = mine.clock === undefined ? stored.clock : later(stored.clock, mine.clock);
   return settle({ ...stored, records, held: { ...mine.held, ...stored.held }, pairing, clock });
@@ -184,7 +198,10 @@ export const change = (set: RecordSet, changes: readonly LocalChange[], now: num
     const current = next.records[key];
     // A deletion is final, also when this device had not heard of it before the edit.
     if (current?.state === "deleted") continue;
-    const hlc = stampFor(next, current, now);
+    let hlc = stampFor(next, current, now);
+    const before = current === undefined ? undefined : stampMs(current.hlc);
+    // The apps compare shared settings by their milliseconds alone.
+    if (sharedNameOf(key) !== undefined && before !== undefined && (stampMs(hlc) ?? 0) <= before) hlc = formatStamp(before + 1, 0, set.deviceId);
     next.clock = later(next.clock !== undefined && isAhead(next.clock, now) ? undefined : next.clock, hlc);
     if ("deleted" in item) {
       next.records[key] = { hlc, state: "deleted" };
@@ -193,7 +210,7 @@ export const change = (set: RecordSet, changes: readonly LocalChange[], now: num
     let { value } = item;
     if (item.kind === "gas") value = { ...(value as object), made: (current?.value as GasValue | undefined)?.made ?? hlc };
     if (item.kind === "blend" && current !== undefined) value = { ...(value as object), made: madeOf(current) };
-    next.records[key] = { hlc, value, ...unsendable(item.kind, item.id, value), ...(isTyping ? { typing: now } : {}) };
+    next.records[key] = { hlc, value, ...unsendable(item.kind, item.id, value), ...(isTyping ? { typing: now } : {}), ...(current?.here ? { here: true } : {}) };
   }
   return settle(next);
 };
@@ -212,8 +229,19 @@ export const finishTyping = (set: RecordSet, until: number): RecordSet => {
   return { ...set, records: Object.fromEntries(Object.entries(set.records).map(([key, record]) => [key, finished(record)])) };
 };
 
-/** The person takes the settings that other devices changed. */
-export const takeSettings = (set: RecordSet): RecordSet => ({
+export const isAppearanceHere = (set: RecordSet): boolean => set.records[keyOf("setting", "appearance")]?.here === true;
+
+/** Keeps the appearance on this device, or goes back to the account's, which the next answer brings. */
+export const keepAppearanceHere = (set: RecordSet, here: boolean, now: number): RecordSet => {
+  const next = change(set, [{ kind: "setting", id: "appearance", value: settingValue(set, "appearance") }], now);
+  const key = keyOf("setting", "appearance");
+  const { hlc, value } = next.records[key];
+  const sent = set.pairing === undefined ? {} : { sent: sentMark(key, set.pairing.id) };
+  return { ...next, records: { ...next.records, [key]: { hlc, value, ...(here ? { here } : sent) } } };
+};
+
+/** The person has seen which settings other devices changed. */
+export const settingsSeen = (set: RecordSet): RecordSet => ({
   ...set,
   records: Object.fromEntries(
     Object.entries(set.records).map(([key, record]) => {
@@ -233,10 +261,11 @@ export const settingValue = (set: RecordSet, id: string): unknown => {
   return record === undefined ? SETTINGS[id]?.untouched : record.value;
 };
 
-/** The value this device goes by. */
-export const settingInUse = (set: RecordSet, id: string): unknown => {
-  const record = set.records[keyOf("setting", id)];
-  return record?.use === undefined ? settingValue(set, id) : record.use;
+/** The value from before another device changed it, while the person has not been told. Else the latest. */
+export const settingBefore = (set: RecordSet, id: string): unknown => {
+  // Not `??`: null is a cleared number.
+  const before = set.records[keyOf("setting", id)]?.use;
+  return before === undefined ? settingValue(set, id) : before;
 };
 
 export const gasesOf = (set: RecordSet): GasDefinition[] => {
@@ -265,13 +294,31 @@ export const historyOf = (set: RecordSet, now: number): StandardBlendHistoryEntr
 
 // From before this version
 
+const settingsFrom = (settings: Partial<SyncedSettings>, deviceId: string): RecordSet["records"] =>
+  Object.fromEntries(
+    Object.entries(SETTINGS).flatMap(([id, rule]) => {
+      const value = rule.read(settings);
+      if (value === undefined || canonical(value) === canonical(rule.untouched)) return [];
+      return [[keyOf("setting", id), { hlc: legacyStamp(0, deviceId), value, ...unsendable("setting", id, value) }]];
+    })
+  );
+
+/**
+ * Takes in the settings that began to sync after this device made its records. Every later change makes
+ * a record, so one without a record was set before that.
+ */
+export const adoptSettings = (set: RecordSet, settings: Partial<SyncedSettings>): RecordSet => ({
+  ...set,
+  records: { ...settingsFrom(settings, set.deviceId), ...set.records }
+});
+
 /**
  * The records of a device that has saved its settings and history only in the older form. Nobody knows
  * which of those values were chosen, so one equal to the default counts as untouched and is never sent.
  * The rest get a stamp older than any change made from now on.
  */
 export const recordsFrom = (
-  settings: Partial<SettingsSnapshot>,
+  settings: Partial<SyncedSettings>,
   history: readonly StandardBlendHistoryEntry[],
   deviceId: string,
   now: number
@@ -280,10 +327,7 @@ export const recordsFrom = (
   const add = (kind: SyncKind, id: string, hlc: string, value: unknown): void => {
     records[keyOf(kind, id)] = { hlc, value, ...unsendable(kind, id, value) };
   };
-  for (const [id, rule] of Object.entries(SETTINGS)) {
-    const value = rule.read(settings);
-    if (value !== undefined && canonical(value) !== canonical(rule.untouched)) add("setting", id, legacyStamp(0, deviceId), value);
-  }
+  Object.assign(records, settingsFrom(settings, deviceId));
   const gases = settings.customGases ?? [BUILT_IN_GAS];
   gases.forEach(({ id, name, o2, he }, index) => {
     const made = legacyStamp(index + 1, deviceId);
@@ -319,12 +363,15 @@ export const pair = (set: RecordSet, accountId: string, id: string): RecordSet =
   pairing: { id, accountId, rev: (set.pairing?.rev ?? 0) + 1, cursor: 0 }
 });
 
-const isWaiting = (set: RecordSet, { state, sent, unsent, typing }: SyncRecord): boolean =>
-  set.pairing !== undefined && sent !== set.pairing.id && unsent === undefined && typing === undefined && state !== "dropped" && state !== "hidden";
+const isWaiting = ({ pairing }: RecordSet, key: string, { state, sent, unsent, typing, here }: SyncRecord): boolean =>
+  pairing !== undefined && sent !== sentMark(key, pairing.id) && !unsent && typing === undefined && !here && state !== "dropped" && state !== "hidden";
 
-export const waitingCount = (set: RecordSet): number => Object.values(set.records).filter((record) => isWaiting(set, record)).length;
+export const waitingCount = (set: RecordSet): number => Object.entries(set.records).filter(([key, record]) => isWaiting(set, key, record)).length;
 
-export type Batch = { pairing: string; accountId: string; deviceId: string; cursor: number; changes: PushedChange[] };
+/** A shared setting on its way, with the version of the record it was read from. */
+export type SentSetting = SharedChange & { id: string; hlc: string };
+
+export type Batch = { pairing: string; accountId: string; deviceId: string; cursor: number; changes: PushedChange[]; shared: SentSetting[] };
 
 /** What of the waiting changes to send. A full account takes only deletions, which make room. */
 export type Sending = "all" | "deletions" | "nothing";
@@ -334,7 +381,7 @@ export const nextBatch = (set: RecordSet, pairing: Pairing, sending: Sending = "
   const changes: PushedChange[] = [];
   let room = MAX_REQUEST_BYTES / 2;
   const waiting = Object.entries(set.records)
-    .filter(([, record]) => isWaiting(set, record) && (sending === "all" || (sending === "deletions" && record.state === "deleted")))
+    .filter(([key, record]) => isWaiting(set, key, record) && sharedNameOf(key) === undefined && (sending === "all" || (sending === "deletions" && record.state === "deleted")))
     .sort(([, a], [, b]) => (a.hlc < b.hlc ? -1 : 1));
   for (const [key, { hlc, state, value }] of waiting) {
     const deleted = state === "deleted";
@@ -343,7 +390,13 @@ export const nextBatch = (set: RecordSet, pairing: Pairing, sending: Sending = "
     if (changes.length > 0 && (room < 0 || changes.length === MAX_CHANGES_PER_PUSH)) break;
     changes.push(entry);
   }
-  return { pairing: pairing.id, accountId: pairing.accountId, deviceId: set.deviceId, cursor: pairing.cursor, changes };
+  const shared = Object.entries(set.records).flatMap(([key, record]): SentSetting[] => {
+    const name = sharedNameOf(key);
+    if (name === undefined || !isWaiting(set, key, record)) return [];
+    const at = stampMs(record.hlc) ?? 0;
+    return [{ id: splitKey(key).id, hlc: record.hlc, name, value: toShared(record.value), changedAt: at <= LEGACY_MS ? 0 : at }];
+  });
+  return { pairing: pairing.id, accountId: pairing.accountId, deviceId: set.deviceId, cursor: pairing.cursor, changes, shared };
 };
 
 const readBody = (body: string): { v: number; value: unknown } | undefined => {
@@ -372,6 +425,8 @@ const readChange = ({ kind, id, hlc, deleted, body }: PushedChange, now: number)
 const takeIn = (set: RecordSet, incoming: readonly PushedChange[], pairing: string, now: number): RecordSet => {
   const next = { ...set, records: { ...set.records }, held: { ...set.held } };
   for (const { kind, id, hlc, deleted, body } of incoming) {
+    // From versions 1.3.0 to 1.5.0. The one all apps share counts.
+    if (kind === "setting" && SETTINGS[id]?.shared !== undefined) continue;
     const heldKey = canonical([kind, id, hlc, deleted]);
     const read = readChange({ kind, id, hlc, deleted, body }, now);
     if (typeof read === "string") {
@@ -384,14 +439,56 @@ const takeIn = (set: RecordSet, incoming: readonly PushedChange[], pairing: stri
     const current = next.records[key];
     const theirs: SyncRecord = { ...read, sent: pairing };
     const merged = current === undefined ? theirs : mergeRecord(current, theirs, pairing);
-    if (kind === "setting" && merged.value === theirs.value && merged.use === undefined) {
-      // Units, prices and limits give the numbers on screen their meaning, so they wait for the person.
-      const inUse = settingInUse(next, id);
-      if (canonical(inUse) !== canonical(merged.value)) merged.use = inUse;
+    if (kind === "setting" && !SETTINGS[id]?.immediate && merged.value === theirs.value && merged.use === undefined) {
+      // Units, prices and limits give the numbers on screen their meaning, so the person is told.
+      const before = settingBefore(next, id);
+      if (canonical(before) !== canonical(merged.value)) merged.use = before;
     }
     next.records[key] = merged;
   }
   return settle(next);
+};
+
+/**
+ * The account's shared settings, where the server has chosen the newest change of each. What it answers is
+ * used here, except over a change made while the call ran.
+ */
+const takeShared = (set: RecordSet, sent: readonly SentSetting[], stored: readonly SharedSetting[] | undefined, pairing: string): RecordSet => {
+  const records = { ...set.records };
+  for (const [id, { shared: name, immediate }] of Object.entries(SETTINGS)) {
+    const key = keyOf("setting", id);
+    const record = records[key];
+    if (name === undefined || record?.here) continue;
+    const mark = sentMark(key, pairing);
+    const isNewer = record !== undefined && record.sent !== mark && !record.unsent && !sent.some((it) => it.id === id && it.hlc === record.hlc);
+    const theirs = stored?.find((it) => it.name === name);
+    if (theirs === undefined) {
+      if (record === undefined || isNewer) continue;
+      // A server from before shared settings keeps none, so there is nothing to wait for.
+      records[key] = { ...record, sent: stored === undefined ? mark : undefined };
+      continue;
+    }
+    const at = record === undefined ? -1 : (stampMs(record.hlc) ?? 0);
+    if (isNewer) {
+      if (at <= theirs.changedAt) records[key] = { ...record, hlc: formatStamp(theirs.changedAt + 1, 0, set.deviceId) };
+      continue;
+    }
+    const value = fromShared(id, theirs.value);
+    // A value only a newer version of some app knows leaves this device with its own.
+    if (checkValue("setting", id, value) !== "ok" || (record !== undefined && canonical(record.value) === canonical(value))) {
+      // With the later time, so that this device's next change comes after it.
+      if (record !== undefined) records[key] = { ...record, sent: mark, ...(at < theirs.changedAt && { hlc: formatStamp(theirs.changedAt, 0, set.deviceId) }) };
+      continue;
+    }
+    const before = settingBefore(set, id);
+    records[key] = {
+      hlc: formatStamp(Math.max(theirs.changedAt, at + 1), 0, set.deviceId),
+      value,
+      sent: mark,
+      ...(immediate || canonical(before) === canonical(value) ? {} : { use: before })
+    };
+  }
+  return { ...set, records };
 };
 
 /** One answer of the server, applied whole: what was sent, what came, and how far this device has read. */
@@ -406,7 +503,7 @@ export const applyPage = (set: RecordSet, batch: Batch, page: SyncPage, now: num
     if (isStill(record, sent)) records[key] = { ...record, sent: batch.pairing };
   }
   const read = { ...pairing, rev: pairing.rev + 1, cursor: page.cursor };
-  const next = takeIn({ ...set, records, pairing: read }, page.changes, pairing.id, now);
+  const next = takeShared(takeIn({ ...set, records, pairing: read }, page.changes, pairing.id, now), batch.shared, page.shared, pairing.id);
   return !page.more && waitingCount(next) === 0 ? { ...next, pairing: { ...read, syncedAt: now } } : next;
 };
 

@@ -20,7 +20,7 @@ export const ACCOUNT = {
   rereading: "Reading the account from the server again.",
   unavailable: "Accounts are not available yet. The app works fully without one.",
   /** What an account is, shown whenever sign-in is offered. */
-  intro: "A Barefoot account is optional, and one account works in Blender and Choptima, and in Planner once it has accounts. It holds a random identifier, the ID each linked provider gives you, and your sessions. It holds no name and no email address.",
+  intro: "A Barefoot account is optional, and one account works in Blender and Choptima, and in Planner once it has accounts. It holds a random identifier, the ID and email address each linked provider gives you, whether you want to be emailed, and your sessions.",
   recordsStay: `Signing in does not copy, back up, or sync anything. Your settings, gases, and blend history stay in this ${PLACE} only, as they do without an account.`,
   signIn: (provider: string) => `Sign in with ${provider}`,
   signInHint: "Opens the provider's sign-in page, then brings you back here.",
@@ -62,6 +62,32 @@ export const ACCOUNT = {
   changedBody: `This ${PLACE} may have signed in or out in another tab. No account is shown until it is read again.`,
 } as const;
 
+/**
+ * Every text the email choice has been shown with, by the name stored with each choice. Never change or
+ * remove one: add the next, and point `EMAIL_WORDING` to it.
+ */
+export const EMAIL_WORDINGS = {
+  "blender-1": {
+    label: "Email me about Barefoot apps",
+    description: "News and updates about Blender, Choptima, and Planner. On unless you turn it off, which you can do any time under Account.",
+  },
+} as const;
+export const EMAIL_WORDING = "blender-1" satisfies keyof typeof EMAIL_WORDINGS;
+
+/** The email part of the Account dialog. */
+export const EMAIL = {
+  title: "Email",
+  ...EMAIL_WORDINGS[EMAIL_WORDING],
+  none: "This account has no email address. It works fully without one.",
+  relay: "A private address. Apple passes mail on to you.",
+  from: (provider: string) => `From ${provider}`,
+  /** Which of two addresses is used. */
+  contactTitle: "Send email to",
+  add: (provider: string) => `Add your email from ${provider}`,
+  addHint: "Opens the provider's sign-in page again. Your account stays the same.",
+  notStored: `This ${PLACE} could not keep your choice about email, so the sign-in did not start. Free some space on this device and try again.`,
+} as const;
+
 /** One message after a sign-in or link comes back to the app, with its tone. Never green: nothing here is a check. */
 export const OUTCOME_MESSAGES: Readonly<Record<AccountOutcome, { readonly tone: MessageTone; readonly text: string }>> = {
   "signed-in": { tone: "info", text: "Signed in." },
@@ -84,6 +110,9 @@ export const OUTCOME_MESSAGES: Readonly<Record<AccountOutcome, { readonly tone: 
 /** After an action, what happened. */
 export const ACTION_MESSAGES = {
   signedOut: `Signed out of Blender in this ${PLACE}. What is on this device stays.`,
+  emailOn: "You'll be emailed about Barefoot apps.",
+  emailOff: "You won't be emailed about Barefoot apps.",
+  contact: (address: string) => `Email goes to ${address}.`,
   sessionEnded: "The session is ended.",
   unlinked: (provider: string) => `${provider} is unlinked. Whoever signed in with it before stays signed in until that session ends. You can end it in the list.`,
   deleted: "The account is deleted. What is on this device stays.",

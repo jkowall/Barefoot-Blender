@@ -48,7 +48,7 @@ export const formatGasCostDetail = (
   volumeLiters: number,
   unitPrice: number,
   cost: number
-): string => `${formatGasVolume(volumeCuFt, volumeLiters)} × $${unitPrice.toFixed(2)} = $${cost.toFixed(2)}`;
+): string => `${formatNumber(volumeCuFt, 2)} cu ft (${formatNumber(volumeLiters, 2)} L) × $${unitPrice.toFixed(2)} per cu ft = $${cost.toFixed(2)}`;
 
 export const formatFillCostBasis = (basis: FillCostBasis, temperatureUnit: TemperatureUnit): string => {
   if (basis === "gerg2008") {

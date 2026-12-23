@@ -47,10 +47,10 @@ describe("profile menu", () => {
     expect(render()).toContain(">SR</span>");
   });
 
-  test("the name has a length limit, and Settings says that it stays on the device", () => {
+  test("the name has a length limit, and Settings says where it goes", () => {
     setName("x".repeat(PROFILE_NAME_MAX_LENGTH + 5));
     expect(useProfileStore.getState().name).toHaveLength(PROFILE_NAME_MAX_LENGTH);
     const markup = renderToStaticMarkup(<SettingsPanel onClose={noop} onReportBug={noop} />);
-    expect(markup).toContain("Your name stays on this device and is never synced or sent.");
+    expect(markup).toContain("Your name stays on this device unless you turn on sync.");
   });
 });

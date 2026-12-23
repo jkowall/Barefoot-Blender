@@ -70,10 +70,10 @@ PSI mode asks for a tank's free gas in cu ft and its rated pressure in PSI. Bar 
 ## Settings Panel
 
 Sections:
-1. **Appearance** – Dark (default), Sunlight (high-contrast light), or Match device.
-2. **You** – An optional name for the menu button's initials. It has its own storage key (`barefoot-blender-profile`), stays on the device, and is not in bug reports.
+1. **Global settings** – The settings every Barefoot app shares through the account: an optional name for the menu button's initials, the appearance, and the units. The name has its own storage key (`barefoot-blender-profile`) and is not in bug reports. On a device that syncs, the appearance has an "Only on this device" switch.
+2. **Appearance** – Dark (default), Sunlight (high-contrast light), or Match device.
 3. **Units** – Pressure (PSI/bar), depth (ft/m), and temperature (F/C).
-4. **Calculation Model** – Defaults new installs to GERG-2008 real-gas corrections for Standard Blend, Top-Off, and Multi-Gas. Ideal partial-pressure math remains selectable for training and comparison, and saved user choices are preserved.
+4. **Blender settings** – Defaults new installs to GERG-2008 real-gas corrections for Standard Blend, Top-Off, and Multi-Gas. Ideal partial-pressure math remains selectable for training and comparison, and saved user choices are preserved.
 5. **Defaults** – Max and contingency PPO₂.
 6. **Equivalent Narcotic Gas** – Toggle for oxygen narcotic behavior in END and Best Mix.
 7. **Custom Banked Gases** – Editable list with name, O₂ %, He %, and delete/add controls. Removing a gas asks first.

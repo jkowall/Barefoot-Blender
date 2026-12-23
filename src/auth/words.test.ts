@@ -36,4 +36,14 @@ describe("the Account dialog's words", () => {
   it("have one message for every outcome the Worker sends, none of them green", () => {
     for (const outcome of ACCOUNT_OUTCOMES) expect(words.OUTCOME_MESSAGES[outcome].tone).toMatch(/^(info|caution)$/);
   });
+
+  it("keep every text the email choice was shown with, as it was", () => {
+    // Stored with people's choices. Add to this list, and change nothing in it.
+    expect(words.EMAIL_WORDINGS).toEqual({
+      "blender-1": {
+        label: "Email me about Barefoot apps",
+        description: "News and updates about Blender, Choptima, and Planner. On unless you turn it off, which you can do any time under Account.",
+      },
+    });
+  });
 });

@@ -148,9 +148,11 @@ describe("the first start of a version that syncs", () => {
       "gas/bank-36",
       "gas/custom-1",
       "gas/custom-2",
+      "setting/appearance",
       "setting/defaultMaxPPO2",
       "setting/pressureUnit",
-      "setting/tank"
+      "setting/tank",
+      "setting/trainingModeEnabled"
     ]);
     // Removed before anything recorded when, so it is not sent as a deletion.
     expect(read().records["gas/bank-36"].state).toBe("hidden");
@@ -162,6 +164,57 @@ describe("the first start of a version that syncs", () => {
   test("on a new device has nothing to send", async () => {
     const { read } = await openApp();
     expect(read().records).toEqual({});
+  });
+});
+
+describe("settings that began to sync later", () => {
+  const PROFILE_KEY = "barefoot-blender-profile";
+  const late = ["name", "appearance", "trainingModeEnabled"];
+  const nameOf = async (): Promise<string> => (await import("../state/profile")).useProfileStore.getState().name;
+
+  test("are kept and taken in on a device that has records from before", async () => {
+    store();
+    const { read } = await openApp();
+    const before = read();
+    for (const id of late) delete before.records[`setting/${id}`];
+    stored.set(RECORDS_KEY, JSON.stringify(before));
+    stored.set(PROFILE_KEY, JSON.stringify({ state: { name: "Ana" }, version: 0 }));
+    const again = await openApp();
+    expect(await nameOf()).toBe("Ana");
+    expect(again.settings.getState()).toMatchObject({ appearance: "sunlight", trainingModeEnabled: true });
+    expect(late.map((id) => again.read().records[`setting/${id}`].value)).toEqual(["Ana", "sunlight", true]);
+    // Older than any change made on purpose since.
+    expect(again.read().records["setting/name"].hlc).toBe(again.read().records["setting/pressureUnit"].hlc);
+  });
+
+  test("are used at once when another device changes them, and so is a cleared name", async () => {
+    store();
+    stored.set(PROFILE_KEY, JSON.stringify({ state: { name: "Ana" }, version: 0 }));
+    const { settings, sync, records, arrive } = await openApp();
+    const from = (values: Record<string, unknown>, seq: number): void =>
+      arrive((set) => {
+        const paired = set.pairing === undefined ? records.pair(set, "me", "p") : set;
+        const other = records.change(
+          records.pair(records.recordsFrom({}, [], "other", 0), "me", "q"),
+          Object.entries(values).map(([id, value]) => ({ kind: "setting", id, value })),
+          Date.now() + seq
+        );
+        const sent = records.nextBatch(other, other.pairing!);
+        const changes = sent.changes.filter(({ id }) => id in values).map((change, index) => ({ ...change, seq: seq * 10 + index, deviceId: "other" }));
+        return records.applyPage(paired, { ...records.nextBatch(paired, paired.pairing!), changes: [] }, { accepted: 0, cursor: seq * 10 + 9, more: false, changes, shared: sent.shared }, Date.now());
+      });
+    from({ name: "Ben", appearance: "device", trainingModeEnabled: false }, 1);
+    expect(await nameOf()).toBe("Ben");
+    expect(settings.getState()).toMatchObject({ appearance: "device", trainingModeEnabled: false });
+    expect(sync.getState().changedElsewhere).toEqual([]);
+    from({ name: "" }, 2);
+    expect(await nameOf()).toBe("");
+  });
+
+  test("are recorded when the person changes the name", async () => {
+    const { read } = await openApp();
+    (await import("../state/profile")).useProfileStore.getState().setName("Ana");
+    expect(read().records["setting/name"].value).toBe("Ana");
   });
 });
 
@@ -329,28 +382,30 @@ describe("a change from another device", () => {
     expect((await openApp()).session.getState().standardBlend.keptGas?.o2).toBe(21);
   });
 
-  test("to a setting waits until the person takes it, also over a restart", async () => {
+  test("to a unit is used at once with the inputs converted, and the notice stays over a restart", async () => {
     store();
-    const { settings, sync, records, arrive } = await openApp();
+    const { settings, session, sync, records, arrive } = await openApp();
     arrive((set) => {
       const paired = records.pair(set, "me", "p");
       const other = records.change(records.pair(records.recordsFrom({}, [], "other", 0), "me", "q"), [{ kind: "setting", id: "pressureUnit", value: "psi" }], Date.now());
-      const [change] = records.nextBatch(other, other.pairing!).changes.filter(({ id }) => id === "pressureUnit");
-      const page = { accepted: 0, cursor: 1, more: false, changes: [{ ...change, seq: 1, deviceId: "other" }] };
+      const { shared } = records.nextBatch(other, other.pairing!);
+      const page = { accepted: 0, cursor: 1, more: false, changes: [], shared };
       return records.applyPage(paired, { ...records.nextBatch(paired, paired.pairing!), changes: [] }, page, Date.now());
     });
-    expect(settings.getState().pressureUnit).toBe("bar");
-    expect(sync.getState().offered).toEqual([{ id: "pressureUnit", label: "Pressure unit", from: "BAR", to: "PSI" }]);
+    expect(settings.getState().pressureUnit).toBe("psi");
+    expect(session.getState().standardBlend.targetPressure).toBe(2900.75);
+    const notice = [{ id: "pressureUnit", label: "Pressure unit", from: "BAR", to: "PSI" }];
+    expect(sync.getState().changedElsewhere).toEqual(notice);
     const again = await openApp();
-    expect(again.settings.getState().pressureUnit).toBe("bar");
-    again.sync.getState().takeSettings();
     expect(again.settings.getState().pressureUnit).toBe("psi");
+    expect(again.sync.getState().changedElsewhere).toEqual(notice);
+    again.sync.getState().settingsSeen();
     expect(again.session.getState().standardBlend).toMatchObject({ startPressure: 0, targetPressure: 2900.75 });
     expect(again.session.getState().topOff).toMatchObject({ startPressure: 580.15, finalPressure: 2900.75 });
-    expect(again.sync.getState().offered).toEqual([]);
+    expect(again.sync.getState().changedElsewhere).toEqual([]);
   });
 
-  test("to the tank, made in cu ft and PSI, is offered in liters and bar in bar mode", async () => {
+  test("to the tank, made in cu ft and PSI, is told in liters and bar in bar mode", async () => {
     store();
     const { settings, sync, records, arrive } = await openApp();
     arrive((set) => {
@@ -360,11 +415,25 @@ describe("a change from another device", () => {
       const page = { accepted: 0, cursor: 1, more: false, changes: [{ ...change, seq: 1, deviceId: "other" }] };
       return records.applyPage(paired, { ...records.nextBatch(paired, paired.pairing!), changes: [] }, page, Date.now());
     });
-    expect(sync.getState().offered).toEqual([
+    expect(sync.getState().changedElsewhere).toEqual([
       { id: "tank", label: "Tank defaults", from: "12.09 L @ 237 BAR (100 cu ft)", to: "11.1 L @ 207 BAR (80 cu ft)" }
     ]);
-    sync.getState().takeSettings();
     expect(settings.getState()).toMatchObject({ defaultTankSizeCuFt: 80, tankRatedPressure: 3000 });
+  });
+
+  test("to a unit that came just before the app closed converts the inputs at the next start", async () => {
+    store();
+    const { records, read } = await openApp();
+    // Saved by a sync, but never shown. 1.5.0 left its unanswered notices like this too.
+    const set = read();
+    const other = records.change(records.recordsFrom({}, [], "other", 0), [{ kind: "setting", id: "pressureUnit", value: "psi" }], Date.now());
+    set.records["setting/pressureUnit"] = { ...other.records["setting/pressureUnit"], use: "bar" };
+    stored.set(RECORDS_KEY, JSON.stringify(set));
+    for (let start = 0; start < 2; start += 1) {
+      const { settings, session } = await openApp();
+      expect(settings.getState().pressureUnit).toBe("psi");
+      expect(session.getState().standardBlend.targetPressure).toBe(2900.75);
+    }
   });
 
   test("waits while Settings is open", async () => {

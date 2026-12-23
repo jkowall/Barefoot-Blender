@@ -12,13 +12,38 @@ export function isProvider(value: unknown): value is Provider {
   return value === "google" || value === "apple";
 }
 
+/** The email address a sign-in method gave. */
+export interface AccountEmail {
+  readonly provider: Provider;
+  readonly address: string;
+  /** A private address that Apple passes on, as Hide My Email gives. */
+  readonly relay: boolean;
+}
+
+export interface AccountEmails {
+  /** The one from the first sign-in comes first. A method that gave none is missing. */
+  readonly emails: readonly AccountEmail[];
+  /** Whose address is used for contact. */
+  readonly contact: Provider | null;
+  /** Whether the person wants to be emailed, or null when nobody has told them of the choice. */
+  readonly wantsEmail: boolean | null;
+}
+
+/** The choice about being emailed. `chosen`: the person set it, and did not only leave the default. */
+export interface EmailChoice {
+  readonly wanted: boolean;
+  readonly chosen: boolean;
+}
+
 /**
  * `GET /api/auth/session`. `confirmed`: the sign-in is from the last 10 minutes, which linking a method
  * and deleting the account need.
  */
 export type SessionState =
   | { readonly signedIn: false }
-  | { readonly signedIn: true; readonly sessionId: string; readonly accountId: string; readonly confirmed: boolean; readonly providers: readonly Provider[] };
+  | { readonly signedIn: true; readonly sessionId: string; readonly accountId: string; readonly confirmed: boolean; readonly providers: readonly Provider[];
+      /** Undefined from a server that keeps no addresses. */
+      readonly email?: AccountEmails };
 
 /** One entry of `GET /api/account/sessions`. Times are milliseconds since the epoch, as the Worker stores them. */
 export interface AccountSession {

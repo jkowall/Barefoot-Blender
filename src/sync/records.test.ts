@@ -7,6 +7,8 @@ import {
   finishTyping,
   gasesOf,
   historyOf,
+  isAppearanceHere,
+  keepAppearanceHere,
   mergeSets,
   nextBatch,
   pair,
@@ -14,15 +16,15 @@ import {
   refuse,
   restamp,
   retryHeld,
-  settingInUse,
+  settingBefore,
   settingValue,
-  takeSettings,
+  settingsSeen,
   waitingCount,
   type LocalChange,
   type RecordSet
 } from "./records";
 import { DAY_MS, formatStamp, isAhead, nextStamp } from "./stamp";
-import type { PulledChange } from "./transport";
+import type { PulledChange, SharedSetting } from "./transport";
 import { canonical } from "./values";
 
 const NOW = Date.UTC(2026, 11, 22, 12);
@@ -67,7 +69,7 @@ const version = (kind: string, id: string, hlc: string, value: unknown, v = 1): 
 });
 
 const shown = (set: RecordSet): string =>
-  canonical([gasesOf(set), historyOf(set, NOW), settingValue(set, "pressureUnit"), settingValue(set, "tank"), settingValue(set, "gasModel")]);
+  canonical([gasesOf(set), historyOf(set, NOW), settingValue(set, "oxygenIsNarcotic"), settingValue(set, "tank"), settingValue(set, "gasModel")]);
 
 /** A repeatable random sequence, so that a failure can be run again. */
 const randomFrom = (seed: number) => (): number => {
@@ -111,7 +113,7 @@ describe("merging", () => {
           gas(id, pick(100)),
           gas("bank-36", pick(100)),
           remove("gas", id),
-          setting("pressureUnit", pick(2) ? "psi" : "bar"),
+          setting("oxygenIsNarcotic", pick(2) === 0),
           setting("tank", { size: 80 + pick(40), pressure: 3000 + pick(400) }),
           setting("gasModel", pick(2) ? "ideal" : "gerg2008"),
           blend(entry(`b${step}`)),
@@ -131,10 +133,10 @@ describe("merging", () => {
   });
 
   test("keeps changes to two settings from two devices", () => {
-    const a = change(device("a"), [setting("pressureUnit", "bar")], NOW);
+    const a = change(device("a"), [setting("oxygenIsNarcotic", true)], NOW);
     const b = change(device("b"), [setting("gasModel", "ideal")], NOW + 1);
     const both = receive(a, versionsOf(b));
-    expect([settingValue(both, "pressureUnit"), settingValue(both, "gasModel")]).toEqual(["bar", "ideal"]);
+    expect([settingValue(both, "oxygenIsNarcotic"), settingValue(both, "gasModel")]).toEqual([true, "ideal"]);
   });
 
   test("never mixes two versions of a gas or of the tank", () => {
@@ -156,8 +158,8 @@ describe("merging", () => {
   });
 
   test("sends a default that the person went back to", () => {
-    const set = change(change(device("a"), [setting("pressureUnit", "bar")], NOW), [setting("pressureUnit", "psi")], NOW + 1);
-    expect(versionsOf(set)).toMatchObject([{ id: "pressureUnit", body: '{"v":1,"value":"psi"}' }]);
+    const set = change(change(device("a"), [setting("gasModel", "ideal")], NOW), [setting("gasModel", "gerg2008")], NOW + 1);
+    expect(versionsOf(set)).toMatchObject([{ id: "gasModel", body: '{"v":1,"value":"gerg2008"}' }]);
   });
 
   test("lets no later edit undo a deletion", () => {
@@ -288,7 +290,7 @@ describe("what cannot be used", () => {
     ["a blend with such a mix", version("blend", "b", at, { ...entry("b"), targetO2: 60, targetHe: 60 }), "invalid"],
     ["a blend with an analysis that can't be", version("blend", "b", at, { ...entry("b"), analysis: { o2: 60, he: 60 } }), "invalid"],
     ["a name too long", version("gas", "g", at, { name: "G".repeat(33), o2: 30, he: 0, made: "" }), "invalid"],
-    ["a unit that does not exist", version("setting", "pressureUnit", at, "atm"), "invalid"],
+    ["a gas model that does not exist", version("setting", "gasModel", at, "atm"), "invalid"],
     ["a blend without its steps", version("blend", "b", at, { ...entry("b"), steps: undefined }), "invalid"],
     ["text that is not JSON", { ...version("gas", "g", at, {}), body: "{" }, "invalid"],
     ["no real stamp", version("gas", "g", "yesterday", { name: "G", o2: 30, he: 0, made: "" }), "invalid"],
@@ -320,17 +322,23 @@ describe("what cannot be used", () => {
 });
 
 describe("a setting changed on another device", () => {
-  const other = change(device("b"), [setting("pressureUnit", "bar")], NOW);
+  const other = change(device("b"), [setting("gasModel", "ideal")], NOW);
 
-  test("waits until the person takes it", () => {
+  test("is used at once, and the value before it is kept until the person has seen that", () => {
     const set = receive(receive(device("a"), versionsOf(other)), versionsOf(other));
-    expect([settingInUse(set, "pressureUnit"), settingValue(set, "pressureUnit")]).toEqual(["psi", "bar"]);
-    expect(settingInUse(takeSettings(set), "pressureUnit")).toBe("bar");
+    expect([settingBefore(set, "gasModel"), settingValue(set, "gasModel")]).toEqual(["gerg2008", "ideal"]);
+    expect(settingBefore(settingsSeen(set), "gasModel")).toBe("ideal");
+  });
+
+  test("is told also when the number was cleared here", () => {
+    const cleared = change(device("a"), [setting("pricePerCuFtO2", null)], NOW - 1);
+    const set = receive(cleared, versionsOf(change(device("b"), [setting("pricePerCuFtO2", 2)], NOW)));
+    expect([settingBefore(set, "pricePerCuFtO2"), settingValue(set, "pricePerCuFtO2")]).toEqual([null, 2]);
   });
 
   test("gives way to one the person changes here afterwards", () => {
-    const set = change(receive(device("a"), versionsOf(other)), [setting("pressureUnit", "psi")], NOW + 1);
-    expect([settingInUse(set, "pressureUnit"), settingValue(set, "pressureUnit")]).toEqual(["psi", "psi"]);
+    const set = change(receive(device("a"), versionsOf(other)), [setting("gasModel", "gerg2008")], NOW + 1);
+    expect([settingBefore(set, "gasModel"), settingValue(set, "gasModel")]).toEqual(["gerg2008", "gerg2008"]);
     expect(waitingCount(set)).toBe(1);
   });
 });
@@ -342,5 +350,114 @@ describe("two copies of one device", () => {
     const two = change(start, [gas("two", 40), gas("g", 50)], NOW + 2);
     expect(canonical(mergeSets(one, two))).toBe(canonical(mergeSets(two, one)));
     expect(gasesOf(mergeSets(one, two)).map(({ id }) => id)).toEqual(["bank-36", "one", "two"]);
+  });
+});
+
+describe("the settings every Barefoot app shares", () => {
+  /** The account's shared settings, by the server's rules (worker/shared.ts). */
+  const server = () => {
+    const stored = new Map<string, SharedSetting>();
+    return {
+      stored,
+      /** One call. `meanwhile` is what the person changes while it runs. */
+      sync(set: RecordSet, now = NOW, meanwhile = (it: RecordSet): RecordSet => it): RecordSet {
+        const batch = nextBatch(set, set.pairing!);
+        for (const { name, value, changedAt } of batch.shared) {
+          const at = Math.min(changedAt, now);
+          if (at > (stored.get(name)?.changedAt ?? -1)) stored.set(name, { name, value, changedAt: at });
+        }
+        const page = { accepted: batch.changes.length, cursor: 0, more: false, changes: [], shared: [...stored.values()] };
+        return applyPage(meanwhile(set), batch, page, now);
+      }
+    };
+  };
+  const unit = (set: RecordSet): unknown => settingValue(set, "pressureUnit");
+
+  test("go to the account by their shared names, and not as records of Blender's", () => {
+    const set = change(device("a"), [setting("pressureUnit", "bar"), setting("name", " Ana "), setting("gasModel", "ideal")], NOW);
+    const batch = nextBatch(set, set.pairing!);
+    expect(batch.changes.map(({ id }) => id)).toEqual(["gasModel"]);
+    expect(batch.shared).toMatchObject([
+      { name: "units.pressure", value: "bar", changedAt: NOW },
+      { name: "name", value: "Ana", changedAt: NOW }
+    ]);
+    expect(waitingCount(server().sync(set))).toBe(0);
+  });
+
+  test("end the same on every device, with the newest change, though the clocks disagree", () => {
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const random = randomFrom(seed);
+      const pick = (count: number): number => Math.floor(random() * count);
+      const account = server();
+      const devices = ["a", "b", "c"].map(device);
+      let last: unknown;
+      for (let step = 1; step <= 30; step += 1) {
+        const at = pick(3);
+        const now = NOW + step * 1000;
+        // Up to two days off, either way. Having just heard from the account, a change is the newest.
+        const local = now + (at - 1) * 2 * DAY_MS;
+        devices[at] = account.sync(devices[at], now);
+        if (random() < 0.5) continue;
+        last = pick(2) ? "psi" : "bar";
+        devices[at] = account.sync(change(devices[at], [setting("pressureUnit", last)], local), now + 1);
+      }
+      const ends = devices.map((set) => account.sync(set, NOW + 40_000));
+      expect(ends.map(unit), `seed ${seed}`).toEqual(Array(3).fill(last ?? "psi"));
+      expect(ends.map(waitingCount)).toEqual([0, 0, 0]);
+    }
+  });
+
+  test("give way on joining when nobody kept the time, and are sent when the account has none", () => {
+    const old = (name: string, pressureUnit: "bar" | "psi"): RecordSet => {
+      const settings = { ...useSettingsStore.getInitialState(), pressureUnit, depthUnit: "m" as const };
+      return pair(recordsFrom(settings, [], name, NOW), "account", `pairing-${name}`);
+    };
+    const account = server();
+    account.stored.set("units.pressure", { name: "units.pressure", value: "psi", changedAt: 5 });
+    const set = account.sync(old("a", "bar"));
+    expect([unit(set), settingBefore(set, "pressureUnit")]).toEqual(["psi", "bar"]);
+    expect(account.stored.get("units.depth")).toEqual({ name: "units.depth", value: "m", changedAt: 0 });
+    // A default nobody chose is not sent.
+    expect(account.stored.has("units.temperature")).toBe(false);
+  });
+
+  test("go once more from a device that had sent them as records of Blender's", () => {
+    const set = change(device("a"), [setting("pressureUnit", "bar")], NOW);
+    set.records["setting/pressureUnit"].sent = "pairing-a";
+    const account = server();
+    expect(unit(account.sync(set))).toBe("bar");
+    expect(account.stored.get("units.pressure")?.value).toBe("bar");
+    // What such a version sends is not used.
+    expect(unit(receive(device("b"), [version("setting", "pressureUnit", formatStamp(NOW, 0, "a"), "bar")]))).toBe("psi");
+  });
+
+  test("keep a change made while the call ran, and send it next", () => {
+    const account = server();
+    account.stored.set("units.pressure", { name: "units.pressure", value: "psi", changedAt: NOW + 50 });
+    let set = account.sync(device("a"), NOW + 60, (it) => change(it, [setting("pressureUnit", "bar")], NOW));
+    expect([unit(set), waitingCount(set)]).toEqual(["bar", 1]);
+    set = account.sync(set, NOW + 60);
+    expect([unit(set), account.stored.get("units.pressure")?.value]).toEqual(["bar", "bar"]);
+  });
+
+  test("leave this device's own in place of a value it does not know", () => {
+    const account = server();
+    account.stored.set("theme", { name: "theme", value: "neon", changedAt: NOW + 5 });
+    const set = account.sync(change(device("a"), [setting("appearance", "sunlight")], NOW), NOW + 9);
+    expect([settingValue(set, "appearance"), waitingCount(set)]).toEqual(["sunlight", 0]);
+  });
+
+  test("leave out an appearance kept on this device, until the person shares it again", () => {
+    const account = server();
+    account.stored.set("theme", { name: "theme", value: "dark", changedAt: 5 });
+    let set = keepAppearanceHere(change(account.sync(device("a")), [setting("appearance", "sunlight")], NOW), true, NOW + 1);
+    set = account.sync(change(set, [setting("appearance", "device")], NOW + 2), NOW + 3);
+    expect([settingValue(set, "appearance"), isAppearanceHere(set), account.stored.get("theme")?.value]).toEqual(["device", true, "dark"]);
+    set = account.sync(keepAppearanceHere(set, false, NOW + 4), NOW + 5);
+    expect([settingValue(set, "appearance"), isAppearanceHere(set), account.stored.get("theme")?.value]).toEqual(["dark", false, "dark"]);
+    // Nobody shared one yet: this device's goes.
+    account.stored.clear();
+    set = account.sync(account.sync(keepAppearanceHere(keepAppearanceHere(set, true, NOW + 6), false, NOW + 7), NOW + 8), NOW + 9);
+    expect([account.stored.get("theme")?.value, waitingCount(set)]).toEqual(["dark", 0]);
   });
 });

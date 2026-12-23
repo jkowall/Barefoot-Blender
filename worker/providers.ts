@@ -8,8 +8,9 @@
  * verifies it. No client secret is needed to sign in; revoking Apple tokens on account deletion
  * will need one (see docs/backend.md).
  *
- * Neither flow asks for a name or an email address: the only scope is `openid`, and Apple gets no
- * scope at all. The account is the provider's subject ID and nothing else.
+ * Both flows ask for the email address and for no name. The account is the provider's subject ID and
+ * nothing else: the address is for contact (shared.ts). Apple gives it only to those who first signed in
+ * after it was asked for.
  */
 import type { Env } from "./env";
 import { PROVIDER_TIMEOUT_MS, verifyIdToken, type VerifyResult } from "./idToken";
@@ -64,13 +65,14 @@ export function authorizeUrl(env: Env, provider: ProviderName, client: string, p
   query.set("nonce", params.nonce);
   if (provider === "google") {
     query.set("response_type", "code");
-    query.set("scope", "openid");
+    query.set("scope", "openid email");
     query.set("code_challenge", params.codeChallenge ?? "");
     query.set("code_challenge_method", "S256");
     query.set("prompt", "select_account");
   } else {
     query.set("response_type", "code id_token");
     query.set("response_mode", "form_post");
+    query.set("scope", "email");
   }
   return url.toString();
 }

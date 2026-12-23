@@ -2,9 +2,20 @@
 
 ## Unreleased
 
+## [1.6.0] - 2026-12-23
+
 ### Changed
 
 - **New Accounts Database**: Blender, Choptima, and Planner now keep Barefoot accounts in a new, empty database. Everyone is signed out once. Sign in again and start syncing on each device: what is saved on it is copied to the new account.
+- **Global Settings**: Your name, appearance, and units are now the same in every Barefoot app that syncs with your account, once Choptima and Planner have this too. They are together at the top of Settings. The appearance can stay "Only on this device". Versions 1.3.0 to 1.5.0 neither send nor get these until they are updated.
+- **Training Mode Syncs**: It applies on your other devices at once. Devices on an earlier version show a notice until they are updated.
+- **Email in Your Account**: Signing in now gives your account the email address from the provider, and Account shows it. "Email me about Barefoot apps" is on unless you turn it off, when you sign in or any time in Account. No emails are sent yet. An account works without an address. The privacy page says what is kept and why.
+- **Sync Without a Button**: Changes go out about a second after you make them, or when you close Settings. An open app picks up changes from your other devices within about 15 seconds, and right away when you return to it. Before, it looked every 5 minutes, so you had to press "Sync now".
+- **Settings from Other Devices Apply at Once**: A unit, limit, price, or tank changed on another device is now used here without a tap, and a notice lists what changed. Pressures and depths you entered are converted to a new unit. A blend plan calculated with the old settings goes away until you calculate again.
+
+### Fixed
+
+- **Fill Cost Lines**: Each line now says that the price is per cubic foot, beside the volume it is multiplied by. Before, the liters stood next to the price. Costs are unchanged.
 
 ## [1.5.0] - 2026-12-22
 

@@ -5,13 +5,17 @@
  * The server stores every pushed record version as it arrived and decides nothing about it. Choosing
  * between versions is the devices' job (docs/sync.md). The same version pushed twice is stored once.
  *
- * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body }] }, body a string or null,
- *           with the account the call is for in the X-Blender-Account header
- * Response: { accepted, cursor, changes: [{ seq, kind, id, hlc, deviceId, deleted, body }], more }
+ * Request:  { deviceId, cursor, changes: [{ kind, id, hlc, deleted, body }], shared: [{ name, value, changedAt }] },
+ *           body a string or null, with the account the call is for in the X-Blender-Account header
+ * Response: { accepted, cursor, changes: [{ seq, kind, id, hlc, deviceId, deleted, body }], more, shared }
+ *
+ * `shared` holds the settings of all three Barefoot apps (shared.ts). Of those the server does choose:
+ * the newest change stays, and the answer has what is stored.
  */
 import type { Env } from "./env";
 import { error, isSameOrigin, json, readBearer, readJson } from "./http";
 import { currentSession } from "./sessions";
+import { readSharedChanges, sharedSettings, storingShared } from "./shared";
 import { authEnabled, clientKey, withinLimit, type Deps } from "./auth";
 import {
   ACCOUNT_HEADER,
@@ -70,7 +74,9 @@ function parseSyncRequest(value: unknown): SyncRequest | { readonly problem: Req
     if (typeof change === "string") return problem({ entry: { kind, id, hlc }, reason: change });
     changes.push(change);
   }
-  return { deviceId: input.deviceId, cursor: input.cursor, changes };
+  const shared = readSharedChanges(input.shared);
+  if (shared === null) return problem("invalid-shared");
+  return { deviceId: input.deviceId, cursor: input.cursor, changes, shared };
 }
 
 interface VersionRow {
@@ -177,13 +183,14 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
     return json({ error: "entry-refused", ...parsed.problem }, 422);
   }
 
-  if (parsed.changes.length > 0) {
+  const { shared = [] } = parsed;
+  if (parsed.changes.length + shared.length > 0) {
     const repeated = repeatedKeys(parsed);
     if (repeated.length > 0) return json({ error: "conflicting-version", conflicts: repeated }, 409);
     const conflicts = await conflictingVersions(env, session.userId, parsed);
     if (conflicts.length > 0) return json({ error: "conflicting-version", conflicts }, 409);
     try {
-      await env.DB.batch(storing(env, session.userId, parsed, now));
+      await env.DB.batch([...storing(env, session.userId, parsed, now), ...storingShared(env, session.userId, shared, now)]);
     } catch (cause) {
       if (!(cause instanceof Error) || !/CHECK constraint/i.test(cause.message)) throw cause;
       return json({ error: "conflicting-version", conflicts: await conflictingVersions(env, session.userId, parsed) }, 409);
@@ -223,5 +230,6 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
       deleted: row.deleted === 1,
       body: row.body,
     })),
+    shared: await sharedSettings(env, session.userId),
   } satisfies SyncPage);
 }

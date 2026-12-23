@@ -5,25 +5,29 @@
  */
 import { createAccountClient } from "../auth/client";
 import { createNativeFetch, nativeClientOptions } from "../auth/native";
+import { useProfileStore } from "../state/profile";
 import { useSessionStore, type SessionState } from "../state/session";
-import { useSettingsStore, type GasDefinition, type PressureUnit, type SettingsSnapshot } from "../state/settings";
+import { useSettingsStore, type GasDefinition, type PressureUnit } from "../state/settings";
 import { following } from "../state/sharedStorage";
 import { formatTank } from "../utils/format";
 import { keepGas } from "../utils/keptGas";
 import { isNativeApp } from "../utils/platform";
 import { CALL_TIMEOUT_MS, createSyncCall } from "./call";
-import { historyChanges, settingsChanges } from "./changes";
+import { historyChanges, nameChanges, settingsChanges } from "./changes";
 import {
   TYPING_MS,
+  adoptSettings,
   change,
   finishTyping,
   gasesOf,
   historyOf,
+  isAppearanceHere,
+  keepAppearanceHere,
   recordsFrom,
   retryHeld,
-  settingInUse,
+  settingBefore,
   settingValue,
-  takeSettings,
+  settingsSeen,
   waitingCount,
   type LocalChange,
   type RecordSet
@@ -31,7 +35,7 @@ import {
 import { browserLock, createSyncService, type SyncStatus } from "./service";
 import { useSyncStore, type SyncView } from "./status";
 import { RECORDS_KEY, openRecords } from "./store";
-import { SETTINGS, canonical, patchFor } from "./values";
+import { SETTINGS, canonical, patchFor, type SyncedSettings } from "./values";
 import { convertInputs } from "../state/units";
 import { changesWhileOff, replay } from "./whileOff";
 
@@ -70,6 +74,8 @@ export const keepInputs = (inputs: Inputs, before: readonly GasDefinition[], aft
   };
 };
 
+const currentSettings = (): SyncedSettings => ({ ...useSettingsStore.getState(), name: useProfileStore.getState().name });
+
 const describe = (value: unknown, unit: PressureUnit): string => {
   if (value === null) return "none";
   if (typeof value === "boolean") return value ? "yes" : "no";
@@ -93,7 +99,7 @@ const nameOf = (set: RecordSet, key: string): string => {
 
 const viewOf = (set: RecordSet, isSaved: boolean): Omit<SyncView, "running" | "outcome"> => {
   const held = { newer: 0, ahead: 0, invalid: 0 };
-  const unit = settingInUse(set, "pressureUnit") as PressureUnit;
+  const unit = settingValue(set, "pressureUnit") as PressureUnit;
   for (const { reason } of Object.values(set.held)) held[reason] += 1;
   return {
     accountId: set.pairing?.accountId,
@@ -104,9 +110,10 @@ const viewOf = (set: RecordSet, isSaved: boolean): Omit<SyncView, "running" | "o
       unsent === undefined ? [] : [{ kind: key.slice(0, key.indexOf("/")), name: nameOf(set, key), reason: unsent }]
     ),
     isSaved,
-    offered: Object.entries(SETTINGS)
-      .filter(([id]) => canonical(settingInUse(set, id)) !== canonical(settingValue(set, id)))
-      .map(([id, { label }]) => ({ id, label, from: describe(settingInUse(set, id), unit), to: describe(settingValue(set, id), unit) }))
+    isAppearanceHere: isAppearanceHere(set),
+    changedElsewhere: Object.entries(SETTINGS)
+      .filter(([id]) => canonical(settingBefore(set, id)) !== canonical(settingValue(set, id)))
+      .map(([id, { label }]) => ({ id, label, from: describe(settingBefore(set, id), unit), to: describe(settingValue(set, id), unit) }))
   };
 };
 
@@ -139,7 +146,7 @@ export const startSync = (): void => {
           useSettingsStore.setState({ customGases: gases });
         }
         if (canonical(history) !== canonical(session.standardBlendHistory)) useSessionStore.setState({ standardBlendHistory: history });
-        showSettings(!atStart);
+        showSettings();
       });
     } catch {
       // Only the copy in the older keys could not be saved. The records are.
@@ -149,15 +156,16 @@ export const startSync = (): void => {
   };
 
   /**
-   * The settings this device goes by. The person chose them, here or in another tab. What came from
-   * another device is not among them until they take it. When a unit changes, the inputs change with it.
+   * The latest settings, from whichever device. When a unit changes, the inputs change with it. That goes
+   * for the start too: the change may have come just before the app was closed.
    */
-  const showSettings = (convert: boolean): void => {
-    const before = useSettingsStore.getState();
-    const wanted = Object.entries(SETTINGS).filter(([id, { read }]) => canonical(settingInUse(records.get(), id)) !== canonical(read(before)));
+  const showSettings = (): void => {
+    const before = currentSettings();
+    const wanted = Object.entries(SETTINGS).filter(([id, { read }]) => canonical(settingValue(records.get(), id)) !== canonical(read(before)));
     if (wanted.length === 0) return;
-    const patch = Object.assign({}, ...wanted.map(([id]) => patchFor(id, settingInUse(records.get(), id)))) as Partial<SettingsSnapshot>;
-    if (convert) useSessionStore.setState(convertInputs(useSessionStore.getState(), before, { ...before, ...patch }));
+    const { name, ...patch } = Object.assign({}, ...wanted.map(([id]) => patchFor(id, settingValue(records.get(), id)))) as Partial<SyncedSettings>;
+    useSessionStore.setState(convertInputs(useSessionStore.getState(), before, { ...before, ...patch }));
+    if (name !== undefined) useProfileStore.setState({ name });
     useSettingsStore.setState(patch);
   };
 
@@ -165,7 +173,7 @@ export const startSync = (): void => {
     window.localStorage,
     () =>
       recordsFrom(
-        useSettingsStore.getState(),
+        currentSettings(),
         useSessionStore.getState().standardBlendHistory,
         crypto.randomUUID().replace(/-/g, ""),
         Date.now()
@@ -178,7 +186,7 @@ export const startSync = (): void => {
 
   const { changes, taken } = changesWhileOff();
   if (changes.length === 0 || records.commit((set) => replay(set, changes, Date.now()))) taken();
-  records.update((set) => retryHeld(set, Date.now()));
+  records.update((set) => retryHeld(adoptSettings(set, currentSettings()), Date.now()));
   show(true);
 
   const client = createAccountClient(native ? nativeClientOptions : {});
@@ -200,6 +208,9 @@ export const startSync = (): void => {
   useSettingsStore.subscribe((after, before) => {
     if (!applying) record(settingsChanges(after, before));
   });
+  useProfileStore.subscribe((after, before) => {
+    if (!applying) record(nameChanges(after.name, before.name));
+  });
   useSessionStore.subscribe((after, before) => {
     if (!applying) record(historyChanges(after.standardBlendHistory, before.standardBlendHistory));
   });
@@ -212,6 +223,7 @@ export const startSync = (): void => {
     if (event.key === RECORDS_KEY) records.absorb();
   });
   window.addEventListener("online", catchUp);
+  for (const event of ["pointerdown", "keydown", "wheel"]) window.addEventListener(event, () => service.used(), { capture: true, passive: true });
   document.addEventListener("visibilitychange", () => {
     if (isVisible()) catchUp();
     else if (!editing) service.leaving();
@@ -220,7 +232,12 @@ export const startSync = (): void => {
   useSyncStore.setState({
     begin: (accountId) => void service.begin(accountId),
     now: () => void service.now(),
-    takeSettings: () => records.update(takeSettings),
+    settingsSeen: () => records.update(settingsSeen),
+    keepAppearanceHere: (here) => {
+      records.update((set) => keepAppearanceHere(set, here, Date.now()));
+      // The account's appearance comes with the next answer.
+      if (!here) void service.now();
+    },
     setEditing: (next) => {
       if (editing === next) return;
       editing = next;

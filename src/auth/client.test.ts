@@ -203,3 +203,27 @@ describe("listIsFor", () => {
     expect(listIsFor([], "s1")).toBe(false);
   });
 });
+
+describe("the email address and the choice about it", () => {
+  const stored = { emails: [{ provider: "apple", address: "a@example.com", verified: true, relay: true }], contact: "apple", emailChoice: { wanted: false, chosen: true } };
+  const read = { emails: [{ provider: "apple", address: "a@example.com", relay: true }], contact: "apple", wantsEmail: false };
+  const signedIn = { signedIn: true, sessionId: "s", accountId: "me", providers: ["apple"] };
+
+  it("are read with the session, and are missing from a server that keeps none", async () => {
+    const session = async (body: unknown): Promise<unknown> => {
+      const answer = await stand({ "GET /api/auth/session": () => json(body) }).client.session();
+      return answer.ok && answer.value.signedIn ? answer.value.email : answer;
+    };
+    expect(await session({ ...signedIn, ...stored })).toEqual(read);
+    expect(await session({ ...signedIn, emails: [], contact: null, emailChoice: null })).toEqual({ emails: [], contact: null, wantsEmail: null });
+    expect(await session(signedIn)).toBeUndefined();
+  });
+
+  it("are written for the session the screen showed", async () => {
+    const { calls, client } = stand({ "POST /api/account/email-choice": () => json(stored), "POST /api/account/contact": () => json(stored) });
+    expect(await client.chooseEmail({ wanted: false, chosen: true }, "blender-1", "s")).toEqual({ ok: true, value: read });
+    expect(await client.chooseContact("apple", "s")).toEqual({ ok: true, value: read });
+    expect(calls.map(({ init }) => JSON.parse(init.body as string) as unknown)).toEqual([{ wanted: false, chosen: true, wording: "blender-1" }, { provider: "apple" }]);
+    for (const { init } of calls) expect(init.headers).toMatchObject({ [SESSION_HEADER]: "s", "content-type": "application/json" });
+  });
+});

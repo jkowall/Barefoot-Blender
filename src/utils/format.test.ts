@@ -137,7 +137,7 @@ describe("formatGasVolume", () => {
 
 describe("formatGasCostDetail", () => {
   test("omits pressure from the cost detail", () => {
-    expect(formatGasCostDetail(3.85, 108.91, 1, 3.85)).toBe("3.85 cu ft, 108.91 L × $1.00 = $3.85");
+    expect(formatGasCostDetail(3.85, 108.91, 1, 3.85)).toBe("3.85 cu ft (108.91 L) × $1.00 per cu ft = $3.85");
   });
 });
 

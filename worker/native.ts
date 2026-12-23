@@ -23,6 +23,7 @@ import { randomToken, sha256Base64Url } from "./encoding";
 import { RETURN_PATH } from "./appLinks";
 import { page } from "./http";
 import type { ProviderName } from "./providers";
+import type { ProviderEmail } from "./shared";
 
 export const NATIVE_STATE = "n.";
 /** Bounds a whole sign-in, from the start to the app redeeming the code. */
@@ -52,24 +53,33 @@ export async function rememberNativeStart(env: Env, transactionHash: string, cha
   ]);
 }
 
+/** A verified identity, with the address that came with it, if any. */
+export interface VerifiedIdentity {
+  readonly provider: ProviderName;
+  readonly subject: string;
+  readonly email: ProviderEmail | null;
+}
+
 /** Holds a verified identity for the app that started the sign-in. Null when no app did. */
-export async function issueNativeCode(env: Env, transactionHash: string, provider: ProviderName, subject: string): Promise<string | null> {
+export async function issueNativeCode(env: Env, transactionHash: string, { provider, subject, email }: VerifiedIdentity): Promise<string | null> {
   const code = randomToken(32);
   const { meta } = await env.DB.prepare(
-    "UPDATE blender_native_sign_ins SET code_hash = ?, provider = ?, subject = ? WHERE transaction_hash = ? AND code_hash IS NULL",
+    "UPDATE blender_native_sign_ins SET code_hash = ?, provider = ?, subject = ?, email = ?, email_verified = ?, email_is_relay = ? WHERE transaction_hash = ? AND code_hash IS NULL",
   )
-    .bind(await sha256Base64Url(code), provider, subject, transactionHash)
+    .bind(await sha256Base64Url(code), provider, subject, email?.address ?? null, email === null ? null : Number(email.verified), email === null ? null : Number(email.relay), transactionHash)
     .run();
   return meta.changes === 1 ? code : null;
 }
 
 /** Takes the identity a code stands for, once. A wrong secret uses nothing up. */
-export async function redeemNativeCode(env: Env, code: unknown, secret: unknown, now: number): Promise<{ provider: ProviderName; subject: string } | null> {
+export async function redeemNativeCode(env: Env, code: unknown, secret: unknown, now: number): Promise<VerifiedIdentity | null> {
   if (!isToken(code) || !isToken(secret)) return null;
-  const row = await env.DB.prepare("DELETE FROM blender_native_sign_ins WHERE code_hash = ? AND challenge = ? RETURNING provider, subject, created_at")
+  const row = await env.DB.prepare("DELETE FROM blender_native_sign_ins WHERE code_hash = ? AND challenge = ? RETURNING provider, subject, email, email_verified, email_is_relay, created_at")
     .bind(await sha256Base64Url(code), await sha256Base64Url(secret))
-    .first<{ provider: ProviderName; subject: string; created_at: number }>();
-  return row === null || now - row.created_at > NATIVE_TTL_MS ? null : { provider: row.provider, subject: row.subject };
+    .first<{ provider: ProviderName; subject: string; email: string | null; email_verified: number | null; email_is_relay: number | null; created_at: number }>();
+  if (row === null || now - row.created_at > NATIVE_TTL_MS) return null;
+  const email = row.email === null ? null : { address: row.email, verified: row.email_verified === 1, relay: row.email_is_relay === 1 };
+  return { provider: row.provider, subject: row.subject, email };
 }
 
 /**

@@ -9,8 +9,8 @@ type ProfileState = {
 };
 
 /**
- * Who uses this device. Kept apart from the settings store because the name never leaves the device:
- * it is not part of a bug report, and settings may be copied between devices while this may not.
+ * Who uses the app. Kept apart from the settings store so that it is never part of a bug report. It
+ * syncs like a setting (src/sync/values.ts).
  */
 export const useProfileStore = create<ProfileState>()(
   persist(
