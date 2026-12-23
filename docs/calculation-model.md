@@ -317,10 +317,14 @@ cu_ft = free_gas_liters / 28.316846592
 Fill cost uses the same tank conversion path:
 
 ```
-unit_price = O2_fraction * O2_price + He_fraction * He_price + N2_fraction * top_off_price
+added_O2_fraction = max(0, O2_fraction - N2_fraction * 21/79)
+air_fraction = O2_fraction + N2_fraction - added_O2_fraction
+unit_price = added_O2_fraction * O2_price + He_fraction * He_price + air_fraction * top_off_price
 line_cost = added_cu_ft * unit_price
 total_cost = sum(line_cost)
 ```
+
+Air costs the Top-Off Gas Price as entered, with nothing added for the oxygen in it. The air inside a banked nitrox or trimix is priced the same way: its N2 is taken to come from air, and only O2 beyond what that air brings costs the O2 price. A banked 32% therefore costs the same as blending it from oxygen and air. A mix with less O2 than its N2 would bring as air has no added O2. Multi-Gas ranks its options with the same prices.
 
 Liters are free gas liters at surface pressure. They are not metric cylinder water capacity liters.
 
