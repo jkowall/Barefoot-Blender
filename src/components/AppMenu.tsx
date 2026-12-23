@@ -1,0 +1,116 @@
+import { AppSwitcher, AppsIcon, Avatar, AvatarButton, GuideIcon, Menu, SettingsIcon } from "barefoot-design";
+import { useState, useSyncExternalStore, type JSX } from "react";
+import { useProfileStore } from "../state/profile";
+import "./AppMenu.css";
+import { BAREFOOT_APPS } from "../utils/barefootApps";
+
+const WIDE_QUERY = "(min-width: 900px)";
+
+const subscribeToWidth = (onChange: () => void): (() => void) => {
+  const query = window.matchMedia(WIDE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+
+const useIsWide = (): boolean =>
+  useSyncExternalStore(subscribeToWidth, () => window.matchMedia(WIDE_QUERY).matches, () => false);
+
+const AppsNote = (): JSX.Element => (
+  <p className="app-menu-note">The others open in a new tab. No record goes from one app to another.</p>
+);
+
+type AppMenuProps = {
+  onOpenSettings: () => void;
+  /** Opens Settings at the name field. */
+  onAddName: () => void;
+};
+
+/**
+ * The buttons at the end of the header: the profile menu, and from 900 px the app switcher. On a
+ * narrower screen the apps are the last part of the profile menu. Opening either makes no request.
+ */
+const AppMenu = ({ onOpenSettings, onAddName }: AppMenuProps): JSX.Element => {
+  const name = useProfileStore((state) => state.name).trim();
+  const isWide = useIsWide();
+  const [open, setOpen] = useState<"profile" | "apps" | null>(null);
+
+  const close = (): void => setOpen(null);
+  const closeThen = (action: () => void) => (): void => {
+    close();
+    action();
+  };
+
+  return (
+    <>
+      {isWide && (
+        <button
+          aria-haspopup="dialog"
+          aria-label="Barefoot apps"
+          className="app-menu-button"
+          title="Barefoot apps"
+          type="button"
+          onClick={() => setOpen("apps")}
+        >
+          <AppsIcon />
+        </button>
+      )}
+      <AvatarButton
+        label={name === "" ? "Menu" : `Menu, ${name}`}
+        name={name}
+        onClick={() => setOpen("profile")}
+      />
+
+      <Menu
+        label="Menu"
+        presentation="modal"
+        open={open === "profile"}
+        onClose={close}
+        head={
+          <div className="app-menu-who">
+            <Avatar large name={name} />
+            {name === "" ? (
+              <button className="app-menu-add-name" type="button" onClick={closeThen(onAddName)}>
+                Add your name
+              </button>
+            ) : (
+              <p className="app-menu-name">{name}</p>
+            )}
+          </div>
+        }
+        items={[
+          { title: "Settings", icon: <SettingsIcon />, onChoose: closeThen(onOpenSettings) },
+          {
+            title: "Support",
+            icon: <GuideIcon />,
+            external: true,
+            href: "/support/",
+            onChoose: close
+          }
+        ]}
+      >
+        {!isWide && (
+          <section aria-labelledby="app-menu-apps">
+            <h2 className="app-menu-heading" id="app-menu-apps">
+              Barefoot apps
+            </h2>
+            <AppSwitcher apps={BAREFOOT_APPS} />
+            <AppsNote />
+          </section>
+        )}
+      </Menu>
+
+      <Menu
+        label="Barefoot apps"
+        presentation="modal"
+        open={open === "apps"}
+        onClose={close}
+        head={<h2 className="app-menu-heading">Barefoot apps</h2>}
+      >
+        <AppSwitcher apps={BAREFOOT_APPS} />
+        <AppsNote />
+      </Menu>
+    </>
+  );
+};
+
+export default AppMenu;

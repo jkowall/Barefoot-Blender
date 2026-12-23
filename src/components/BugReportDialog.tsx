@@ -55,7 +55,7 @@ const BugReportDialog = ({
   const [contactEmail, setContactEmail] = useState("");
   const [includeDiagnostics, setIncludeDiagnostics] = useState(false);
   const [status, setStatus] = useState<string | undefined>();
-  const previewRef = useRef<HTMLTextAreaElement>(null);
+  const previewRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
 
   const report = useMemo(() => {
     const browserDiagnostics = collectBrowserDiagnostics();
@@ -130,30 +130,11 @@ const BugReportDialog = ({
 
           <TextField label="What did you expect?" multiline value={expectedBehavior} onChange={setExpectedBehavior} />
 
-          <div className="bf-field">
-            <label className="bf-field__label" htmlFor="bug-report-contact">Optional contact email</label>
-            <input
-              id="bug-report-contact"
-              className="bf-text-input"
-              type="email"
-              value={contactEmail}
-              onChange={(event) => setContactEmail(event.target.value)}
-            />
-          </div>
+          <TextField label="Optional contact email" type="email" value={contactEmail} onChange={setContactEmail} />
 
           <Checkbox label="Include app diagnostics" checked={includeDiagnostics} onChange={setIncludeDiagnostics} />
 
-          <div className="bf-field">
-            <label className="bf-field__label" htmlFor="bug-report-preview">Report preview</label>
-            <textarea
-              id="bug-report-preview"
-              ref={previewRef}
-              className="bf-text-input bug-report-preview"
-              readOnly
-              rows={10}
-              value={report.body}
-            />
-          </div>
+          <TextField label="Report preview" multiline readOnly rows={10} ref={previewRef} value={report.body} />
 
           {mailto.truncated && (
             <Notice tone="caution">

@@ -12,11 +12,12 @@ Barefoot Blender is designed to provide full functionality without a network con
 ## Asset Caching
 
 - `includeAssets: ["icon.svg"]` guarantees that the app icon is available for offline installation prompts.
+- `workbox.globPatterns` adds the app switcher's `.webp` badges, which the default patterns leave out.
 - Additional assets placed under `public/` are automatically copied into the build and cached.
 
 ## Runtime Storage
 
-- User preferences and recent inputs live in `localStorage` through Zustand persistence middleware.
+- The optional name (`barefoot-blender-profile`), user preferences, and recent inputs live in `localStorage` through Zustand persistence middleware.
 - This data remains accessible offline and survives reloads.
 
 ## Installation

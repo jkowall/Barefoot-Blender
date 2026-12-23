@@ -32,8 +32,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["logo.png", "logo-512.png", "logo-192.png", "logo-64.png"],
       workbox: {
-        // The default, plus barefoot-design's fonts, so they show offline too.
-        globPatterns: ["**/*.{js,css,html,woff2}"]
+        // The default, plus barefoot-design's fonts, and the app switcher's badges, so they show offline too.
+        globPatterns: ["**/*.{js,css,html,woff2}", "assets/*.webp"]
       },
       manifest: {
         name: "Barefoot Blender",

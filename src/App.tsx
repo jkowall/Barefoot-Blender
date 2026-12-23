@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type JSX } from "react";
-import { Button, NavBar, SettingsIcon, Toggle, type NavItem } from "barefoot-design";
+import { NavBar, TankIcon, Toggle, type NavItem } from "barefoot-design";
 import { useSettingsStore } from "./state/settings";
 import { listTopOffOptions } from "./utils/calculations";
 import { isNativeApp } from "./utils/platform";
@@ -15,11 +15,12 @@ import StandardBlendTab from "./components/StandardBlendTab";
 import TopOffTab from "./components/TopOffTab";
 import MultiGasTab from "./components/MultiGasTab";
 import UtilitiesTab from "./components/UtilitiesTab";
+import AppMenu from "./components/AppMenu";
 import SettingsPanel from "./components/SettingsPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SafetyAcknowledgement from "./components/SafetyAcknowledgement";
 import SubscriptionPaywall from "./components/SubscriptionPaywall";
-import { CalculatorIcon, MixIcon, TankIcon, TopOffIcon } from "./components/icons";
+import { CalculatorIcon, MixIcon, TopOffIcon } from "./components/icons";
 import BugReportDialog from "./components/BugReportDialog";
 
 const APP_VERSION = __APP_VERSION__;
@@ -63,7 +64,7 @@ const App = (): JSX.Element => {
     setActiveTab(key as AppTab);
     window.scrollTo(0, 0);
   };
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<"start" | "name" | null>(null);
   const [bugReportRequest, setBugReportRequest] = useState<BugReportRequest | null>(null);
   const [safetyAcknowledged, setSafetyAcknowledged] = useState(getInitialSafetyAcknowledgement);
   const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus>(getInitialSubscriptionStatus);
@@ -134,9 +135,7 @@ const App = (): JSX.Element => {
                 </div>
               </div>
               <div className="app-actions">
-                <Button icon={<SettingsIcon />} onClick={() => setSettingsOpen(true)}>
-                  Settings
-                </Button>
+                <AppMenu onOpenSettings={() => setSettingsOpen("start")} onAddName={() => setSettingsOpen("name")} />
               </div>
             </div>
           </header>
@@ -210,11 +209,12 @@ const App = (): JSX.Element => {
             </div>
           </footer>
 
-          {settingsOpen && (
+          {settingsOpen !== null && (
             <SettingsPanel
-              onClose={() => setSettingsOpen(false)}
+              focusName={settingsOpen === "name"}
+              onClose={() => setSettingsOpen(null)}
               onReportBug={() => {
-                setSettingsOpen(false);
+                setSettingsOpen(null);
                 openBugReport("settings");
               }}
             />

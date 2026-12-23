@@ -9,6 +9,7 @@ import {
   type PressureUnit,
   type TemperatureUnit
 } from "../state/settings";
+import { useProfileStore } from "../state/profile";
 import { formatPercentage } from "../utils/format";
 import { GAS_NAME_MAX_LENGTH, sanitizeGasName } from "../utils/gasNames";
 import { NumberInput } from "./NumberInput";
@@ -33,12 +34,16 @@ const temperatureUnits: TemperatureUnit[] = ["f", "c"];
 const gasModels: GasModel[] = ["gerg2008", "ideal"];
 
 type SettingsPanelProps = {
+  /** Starts in the name field, for "Add your name" in the menu. */
+  focusName?: boolean;
   onClose: () => void;
   onReportBug: () => void;
 };
 
-const SettingsPanel = ({ onClose, onReportBug }: SettingsPanelProps): JSX.Element => {
+const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPanelProps): JSX.Element => {
   const settings = useSettingsStore();
+  const name = useProfileStore((state) => state.name);
+  const setName = useProfileStore((state) => state.setName);
   const titleId = useId();
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [gasToRemove, setGasToRemove] = useState<GasDefinition | null>(null);
@@ -73,7 +78,7 @@ const SettingsPanel = ({ onClose, onReportBug }: SettingsPanelProps): JSX.Elemen
 
   return (
     <>
-    <DialogFrame open presentation="modal" onCancel={onClose} titleId={titleId} focusSelector=".bf-choice__input:checked">
+    <DialogFrame open presentation="modal" onCancel={onClose} titleId={titleId} focusSelector={focusName ? "[name=profile-name]" : ".bf-choice__input:checked"}>
       <div className="bf-dialog__panel">
         <header className="bf-dialog__header">
           <h2 className="bf-dialog__title" id={titleId}>Settings</h2>
@@ -97,6 +102,15 @@ const SettingsPanel = ({ onClose, onReportBug }: SettingsPanelProps): JSX.Elemen
                 value={settings.appearance}
                 options={appearances}
                 onChange={setAppearance}
+              />
+
+              <div className="section-title">You</div>
+              <TextField
+                label="Name (optional)"
+                name="profile-name"
+                hint="Your initials show on the menu button. Your name stays on this device and is never synced or sent."
+                value={name}
+                onChange={setName}
               />
 
               <div className="section-title">Units</div>
@@ -276,7 +290,6 @@ const SettingsPanel = ({ onClose, onReportBug }: SettingsPanelProps): JSX.Elemen
         </footer>
       </div>
     </DialogFrame>
-    {/* Beside the settings dialog, not in it: Escape would otherwise close both. */}
     <ConfirmDialog
       open={gasToRemove !== null}
       title={`Remove ${gasToRemove?.name ?? "this gas"}?`}
