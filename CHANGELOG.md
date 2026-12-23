@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **Sign-Ins Stay in Their App**: A sign-in made in Blender no longer works in Choptima or Planner, and theirs no longer work in Blender. You stay signed in, and it is still one account in every app.
 - **Air Price**: Fill costs now charge air at the Top-Off Gas Price you enter. Before, the oxygen in air was charged at the pure O2 price, so $0.10 per cu ft became $0.29. The air inside banked nitrox and trimix is priced the same way, so a banked 32% costs the same as blending it from oxygen and air. This applies to Standard Blend, Top-Off, and Multi-Gas, whose cost ranking can change. Saved blends keep the cost they were saved with.
 
 ### Fixed

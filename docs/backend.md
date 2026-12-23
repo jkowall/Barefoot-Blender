@@ -132,5 +132,5 @@ For the whole flow, put `APP_ORIGIN=http://localhost:8787`, `LINK_ORIGIN=http://
 ## Open Items
 
 - `www.trimix-blender.com` serves the app too, without a redirect, and accounts don't answer there. A redirect would send people away from what that address has stored in their browser, so decide what they should see before turning accounts on.
-- Sessions carry no app name, because Choptima's table has no column for it. So a session from one app works in all three, and the list can't say which app each is from. This needs a migration in Choptima.
+- The session list doesn't say which app a session is from, although each names its app now (`app` in Choptima's table). A session works only in its own app. One from before 2026-12-23 names none, and belongs to the app it is next used in.
 - Deleting the account needs only a session, not a fresh sign-in, as in Choptima. A stolen session could delete it.

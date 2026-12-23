@@ -268,6 +268,22 @@ describe("Google sign-in", () => {
     expect(rows[0].token_hash).not.toContain(token);
   });
 
+  it("keeps a session to the app it was made in, and takes one that names no app as its own", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    const app = () => db.raw.prepare("SELECT app FROM sessions").get();
+    const signedIn = async () => ((await (await browser.request("/api/auth/session")).json()) as { signedIn: boolean }).signedIn;
+    expect(app()).toEqual({ app: "blender" });
+    db.raw.exec("UPDATE sessions SET app = 'choptima'");
+    expect(await signedIn()).toBe(false);
+    expect((await browser.request("/api/account/sessions")).status).toBe(401);
+    expect(app()).toEqual({ app: "choptima" });
+    // From before the column: still signed in, and named from now on.
+    db.raw.exec("UPDATE sessions SET app = NULL");
+    expect(await signedIn()).toBe(true);
+    expect(app()).toEqual({ app: "blender" });
+  });
+
   it("signs the same subject in to the same account", async () => {
     await new Browser().signInWithGoogle("g-sub");
     await new Browser().signInWithGoogle("g-sub");
