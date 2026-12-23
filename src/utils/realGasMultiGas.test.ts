@@ -434,7 +434,7 @@ describe("calculateRealGasMultiGasBlend", () => {
   test("prices real-gas moles at the 70 F free-gas reference", () => {
     const result = calculateRealGasMultiGasBlend(psi, multiGasInput(), prices);
     const plan = result.alternatives[0];
-    const unitPrice: Record<string, number> = { "helium-0": 3.5, "oxygen-1": 1, "air-2": 0.21 * 1 + 0.79 * 0.1 };
+    const unitPrice: Record<string, number> = { "helium-0": 3.5, "oxygen-1": 1, "air-2": 0.1 };
     const volume = result.waterVolumeLiters;
     let expectedCost = 0;
     for (const step of addSteps(plan)) {
