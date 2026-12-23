@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Tank Picture**: Standard Blend's plan opens with a picture of the tank, filled in order to each stop, with the pressure to stop at beside each gas. It shows the same stops as the list below it. Calculations are unchanged.
+
 ## [1.3.0] - 2026-12-22
 
 The website gets this version first. The iOS and Android apps follow in their next store release.

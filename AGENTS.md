@@ -36,6 +36,7 @@ src/
 ├── components/          # UI components (one per tab)
 │   ├── StandardBlendTab.tsx    # Main blend calculator
 │   ├── MultiGasTab.tsx         # N-gas blend optimizer (ideal + GERG-2008)
+│   ├── TankPicture.tsx         # Standard Blend plan drawn as a tank
 │   ├── TopOffTab.tsx           # Top-off projections
 │   ├── UtilitiesTab.tsx        # MOD/EAD/Best Mix/END/Density
 │   ├── SettingsPanel.tsx       # User preferences
@@ -51,6 +52,7 @@ src/
 │   ├── realGasMultiGas.ts # GERG-2008 Multi-Gas planner
 │   ├── multiGasPlan.ts  # Multi-Gas source resolution, reorder, and plan-model selection
 │   ├── standardBlendPlan.ts # Standard Blend plan stop pressures (ideal and GERG-2008)
+│   ├── tankPicture.ts   # Stops and layers of the tank picture
 │   ├── temperature.ts   # Temperature conversions and defaults
 │   ├── format.ts        # Number formatting helpers
 │   └── units.ts         # Unit conversion utilities
