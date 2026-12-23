@@ -19,8 +19,8 @@ android {
     defaultConfig {
         applicationId "com.trimixblender.barefootblender"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 18
-        versionName "1.2.1"
+        versionCode 19
+        versionName "1.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

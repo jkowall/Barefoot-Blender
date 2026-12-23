@@ -10,6 +10,7 @@ import {
   type TemperatureUnit
 } from "../state/settings";
 import { useProfileStore } from "../state/profile";
+import { changeUnits } from "../state/units";
 import { formatPercentage } from "../utils/format";
 import { GAS_NAME_MAX_LENGTH, sanitizeGasName } from "../utils/gasNames";
 import { NumberInput } from "./NumberInput";
@@ -50,8 +51,6 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
 
   const {
     setAppearance,
-    setPressureUnit,
-    setDepthUnit,
     setTemperatureUnit,
     setGasModel,
     setDefaultMaxPPO2,
@@ -119,13 +118,13 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
                   label="Pressure"
                   value={settings.pressureUnit}
                   options={pressureUnits.map((unit) => ({ value: unit, label: unit.toUpperCase() }))}
-                  onChange={(value) => setPressureUnit(value as PressureUnit)}
+                  onChange={(value) => changeUnits({ pressureUnit: value as PressureUnit })}
                 />
                 <SelectField
                   label="Depth"
                   value={settings.depthUnit}
                   options={depthUnits.map((unit) => ({ value: unit, label: unit.toUpperCase() }))}
-                  onChange={(value) => setDepthUnit(value as DepthUnit)}
+                  onChange={(value) => changeUnits({ depthUnit: value as DepthUnit })}
                 />
                 <SelectField
                   label="Temperature"

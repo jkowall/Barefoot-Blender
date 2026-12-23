@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FocusEvent, type JSX } from "react";
+import { useEffect, useMemo, useState, type FocusEvent, type JSX } from "react";
 import { Button, NumberRow, SelectField, Slider } from "barefoot-design";
 import type { SettingsSnapshot } from "../state/settings";
 import { useSessionStore, type TopOffInput } from "../state/session";
@@ -342,8 +342,7 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
   const topOff = useSessionStore((state) => state.topOff);
   const topOffOptions = useMemo(() => withKeptGas(listedGases, topOff), [listedGases, topOff]);
   const setTopOff = useSessionStore((state) => state.setTopOff);
-  const [result, setResult] = useState<TopOffDisplayResult | null>(null);
-  const [chart, setChart] = useState<TopOffProjectionRow[] | null>(null);
+  const [isCalculated, setIsCalculated] = useState(false);
   const [bleedPsi, setBleedPsi] = useState(0);
   const [copyConfirmation, setCopyConfirmation] = useState<string | null>(null);
   const tankSizeCuFt = topOff.tankSizeCuFt ?? settings.defaultTankSizeCuFt ?? 80;
@@ -370,61 +369,49 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
     });
   };
 
-  const calculateForInput = useCallback((input: TopOffInput, topGas: GasSelection | undefined): void => {
-    if (!topGas) {
-      setResult(null);
-      setChart(null);
-      setBleedPsi(0);
-      return;
+  // Worked out from what is on screen, so a changed input, gas, or setting never leaves an old result there.
+  const { result, chart } = useMemo((): { result: TopOffDisplayResult | null; chart: TopOffProjectionRow[] | null } => {
+    if (!isCalculated || !selectedTopGas) {
+      return { result: null, chart: null };
     }
 
-    const startMix = resolveTopOffStartMix(input);
+    const startMix = resolveTopOffStartMix(topOff);
     const baseInput: ResolvedTopOffInput = {
-      ...input,
-      startPressure: input.startPressure ?? 0,
-      finalPressure: resolveFillPressureDisplay(input.finalPressure, settings.pressureUnit),
+      ...topOff,
+      startPressure: topOff.startPressure ?? 0,
+      finalPressure: resolveFillPressureDisplay(topOff.finalPressure, settings.pressureUnit),
       startO2: startMix.o2,
       startHe: startMix.he
     };
-    const outcome = calculateTopOffForModel(settings, baseInput, topGas);
-    setResult(outcome);
-
-    if (outcome.success) {
-      const baseline = {
-        startO2: baseInput.startO2,
-        startHe: baseInput.startHe,
-        startPressure: baseInput.startPressure,
-        targetO2: outcome.finalO2,
-        targetHe: outcome.finalHe,
-        targetPressure: baseInput.finalPressure,
-        topGasId: baseInput.topGasId
-      };
-      setChart(projectTopOffChart({ pressureUnit: settings.pressureUnit }, baseline, topGas));
-    } else {
-      setChart(null);
-      setBleedPsi(0);
+    const outcome = calculateTopOffForModel(settings, baseInput, selectedTopGas);
+    if (!outcome.success) {
+      return { result: outcome, chart: null };
     }
-  }, [settings]);
 
-  const gasForInput = useCallback((input: TopOffInput): GasSelection | undefined => {
-    return topOffOptions.find((option) => option.id === input.topGasId) ?? topOffOptions[0];
-  }, [topOffOptions]);
+    const baseline = {
+      startO2: baseInput.startO2,
+      startHe: baseInput.startHe,
+      startPressure: baseInput.startPressure,
+      targetO2: outcome.finalO2,
+      targetHe: outcome.finalHe,
+      targetPressure: baseInput.finalPressure,
+      topGasId: baseInput.topGasId
+    };
+    return { result: outcome, chart: projectTopOffChart({ pressureUnit: settings.pressureUnit }, baseline, selectedTopGas) };
+  }, [isCalculated, selectedTopGas, settings, topOff]);
 
-  const setTopOffInput = useCallback((next: TopOffInput, recalculate = Boolean(result)): void => {
-    setTopOff(next);
-    if (recalculate) {
-      calculateForInput(next, gasForInput(next));
-    }
-  }, [calculateForInput, gasForInput, result, setTopOff]);
+  if (bleedPsi !== 0 && result !== null && !result.success) {
+    setBleedPsi(0);
+  }
 
   useEffect(() => {
     const nextInput = syncTopOffInputSelectedGas(topOff, selectedTopGas);
     if (nextInput !== topOff) {
       queueMicrotask(() => {
-        setTopOffInput(nextInput);
+        setTopOff(nextInput);
       });
     }
-  }, [selectedTopGas, setTopOffInput, topOff]);
+  }, [selectedTopGas, setTopOff, topOff]);
 
   const effectiveBleedPsi = result?.success
     ? clampPressure(Math.min(bleedPsi, startPressurePsi))
@@ -432,12 +419,12 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
 
   function updateField<K extends keyof TopOffInput>(key: K, value: TopOffInput[K]): void {
     setCopyConfirmation(null);
-    setTopOffInput(updateTopOffInputField(topOff, key, value));
+    setTopOff(updateTopOffInputField(topOff, key, value));
   }
 
   const updateTemperatureField = (value: number | undefined): void => {
     setCopyConfirmation(null);
-    setTopOffInput({
+    setTopOff({
       ...topOff,
       ...updateTopOffStartTemperatureState(value === undefined ? undefined : fromDisplayTemperature(value, settings.temperatureUnit))
     });
@@ -448,7 +435,7 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
       return;
     }
 
-    setTopOffInput({
+    setTopOff({
       ...topOff,
       ...defaultTopOffStartTemperatureState()
     });
@@ -456,7 +443,7 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
 
   const updateResultTemperatureField = (value: number | undefined): void => {
     setCopyConfirmation(null);
-    setTopOffInput({
+    setTopOff({
       ...topOff,
       ...updateTopOffResultTemperatureState(value === undefined ? undefined : fromDisplayTemperature(value, settings.temperatureUnit))
     });
@@ -467,14 +454,14 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
       return;
     }
 
-    setTopOffInput({
+    setTopOff({
       ...topOff,
       ...defaultTopOffResultTemperatureState()
     });
   };
 
   const onCalculate = (): void => {
-    calculateForInput(topOff, selectedTopGas);
+    setIsCalculated(true);
   };
 
   const copyResultToStartTank = (): void => {
@@ -491,7 +478,7 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
     setCopyConfirmation(
       `Copied to Start Tank: ${formatResultMixPercentage(nextInput.startO2 ?? 0)} O2 / ${formatResultMixPercentage(nextInput.startHe ?? 0)} He @ ${formatPressure(result.goalPressurePsi, settings.pressureUnit, 1)}${copiedTemperature}.`
     );
-    setTopOffInput(nextInput);
+    setTopOff(nextInput);
   };
 
   const adjustedStartPsi = useMemo(
@@ -833,7 +820,7 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
             tankRatedPressurePsi={topOff.tankRatedPressurePsi}
             defaultTankSizeCuFt={settings.defaultTankSizeCuFt}
             defaultTankRatedPressurePsi={settings.tankRatedPressure}
-            onChange={(patch) => setTopOffInput({ ...topOff, ...patch })}
+            onChange={(patch) => setTopOff({ ...topOff, ...patch })}
           />
           {fillCost && fillCost.lines.length > 0 ? (
             <div className="cost-breakdown">

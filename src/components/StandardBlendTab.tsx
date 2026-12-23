@@ -53,6 +53,7 @@ import {
 import { KEPT_GAS_HINT, isGasKept, keepGas, withKeptGas } from "../utils/keptGas";
 import { useClearableNumber } from "./useClearableNumber";
 import { fromDisplayPressure, resolveFillPressureDisplay, toDisplayPressure } from "../utils/units";
+import { fillInputsOf, isSameFill, type FillInputs } from "../utils/fillInputs";
 import { resolveBlendPlanStopPressures } from "../utils/standardBlendPlan";
 import { AccordionItem } from "./Accordion";
 import { NumberInput } from "./NumberInput";
@@ -422,8 +423,9 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
   const addStandardBlendHistory = useSessionStore((state) => state.addStandardBlendHistory);
   const removeStandardBlendHistory = useSessionStore((state) => state.removeStandardBlendHistory);
   const clearStandardBlendHistory = useSessionStore((state) => state.clearStandardBlendHistory);
-  const [result, setResult] = useState<BlendResult | null>(null);
-  const [realGasResult, setRealGasResult] = useState<RealGasBlendResult | null>(null);
+  const [calculatedResult, setCalculatedResult] = useState<BlendResult | null>(null);
+  const [calculatedRealGasResult, setCalculatedRealGasResult] = useState<RealGasBlendResult | null>(null);
+  const [calculatedInputs, setCalculatedInputs] = useState<FillInputs | null>(null);
   const [resultSource, setResultSource] = useState<"ideal" | "realGas">("ideal");
   const [resultStartPressurePsi, setResultStartPressurePsi] = useState(0);
   const [sensitivityDeltaPsi, setSensitivityDeltaPsi] = useState(0);
@@ -459,6 +461,12 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
     () => resolveStandardBlendFields(standardBlend, settings.pressureUnit),
     [standardBlend, settings.pressureUnit]
   );
+
+  // A plan is for the inputs it was calculated from. Once they change, it must not stay on screen.
+  const isPlanCurrent =
+    calculatedInputs !== null && isSameFill(calculatedInputs, fillInputsOf(resolvedFields, selectedTopGas, settings));
+  const result = isPlanCurrent ? calculatedResult : null;
+  const realGasResult = isPlanCurrent ? calculatedRealGasResult : null;
 
   const startPressurePsi = useMemo(
     () => fromDisplayPressure(resolvedFields.startPressure, settings.pressureUnit),
@@ -574,7 +582,12 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
 
   const setStandardBlendAndRefreshRealGas = (nextStandardBlend: StandardBlendInput): void => {
     setStandardBlend(nextStandardBlend);
-    if (!result || !selectedTopGas || settings.gasModel !== "gerg2008") {
+    if (!result) {
+      // Without this, a plan hidden by an edit could come back without this temperature.
+      setCalculatedResult(null);
+      return;
+    }
+    if (!selectedTopGas || settings.gasModel !== "gerg2008") {
       return;
     }
 
@@ -583,9 +596,9 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
       buildResolvedInput(nextStandardBlend),
       selectedTopGas
     );
-    setRealGasResult(correctedResult);
+    setCalculatedRealGasResult(correctedResult);
     if (resultSource === "realGas") {
-      setResult(realGasResultToBlendResult(correctedResult));
+      setCalculatedResult(realGasResultToBlendResult(correctedResult));
     }
   };
 
@@ -639,8 +652,8 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
 
   const onCalculate = (): void => {
     if (!selectedTopGas) {
-      setResult(null);
-      setRealGasResult(null);
+      setCalculatedResult(null);
+      setCalculatedRealGasResult(null);
       setResultSource("ideal");
       setSensitivityDeltaPsi(0);
       return;
@@ -704,8 +717,9 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
       addStandardBlendHistory(historyEntry);
     }
 
-    setResult(effectiveResult);
-    setRealGasResult(correctedResult);
+    setCalculatedResult(effectiveResult);
+    setCalculatedRealGasResult(correctedResult);
+    setCalculatedInputs(fillInputsOf(resolvedInput, selectedTopGas, settings));
     setResultSource(selection.source);
     setResultStartPressurePsi(fromDisplayPressure(resolvedInput.startPressure, settings.pressureUnit));
     setSensitivityDeltaPsi(0);
@@ -734,8 +748,8 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
       topGasId: gas?.id ?? entry.topGasId,
       keptGas: gas
     });
-    setResult(null);
-    setRealGasResult(null);
+    setCalculatedResult(null);
+    setCalculatedRealGasResult(null);
     setResultSource("ideal");
     setSensitivityDeltaPsi(0);
     setPlanOpen(false);
@@ -1055,6 +1069,12 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
           Calculate
         </Button>
       </AccordionItem>
+
+      {calculatedResult && !isPlanCurrent && (
+        <Notice tone="caution" title="Calculate again" announce>
+          The inputs changed, so the last blend plan no longer applies.
+        </Notice>
+      )}
 
       {result && (
         <AccordionItem title="Blend Plan" isOpen={planOpen} onToggle={() => setPlanOpen(!planOpen)}>
