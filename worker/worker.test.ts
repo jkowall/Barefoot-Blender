@@ -6,7 +6,7 @@ import { sha256Base64Url } from "./encoding";
 import { clearKeyCache } from "./idToken";
 import { SESSION_HEADER } from "./auth";
 import { ACCOUNT_HEADER, MAX_BODY_BYTES, type SyncPage } from "../src/sync/transport";
-import { handle } from "./index";
+import worker, { handle } from "./index";
 import { APPLE, GOOGLE } from "./providers";
 import { createTestD1, type TestD1 } from "./testing/d1";
 import { createTestProvider, type TestProvider } from "./testing/tokens";
@@ -914,6 +914,19 @@ describe("sign-in from the iOS and Android apps", () => {
     clock += 16 * 60_000;
     expect(await redeem(code)).toEqual({ outcome: "expired" });
     expect(count("users")).toBe(0);
+  });
+
+  it("forgets an unfinished sign-in on a schedule, and keeps one still under way", async () => {
+    const code = (await throughBrowser("google", "g-sub")).get("code");
+    const at = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    clock += 14 * 60_000;
+    await worker.scheduled(null, makeEnv());
+    expect(count("blender_native_sign_ins")).toBe(1);
+    clock += 2 * 60_000;
+    await worker.scheduled(null, makeEnv({ AUTH_ENABLED: "false" }));
+    expect(count("blender_native_sign_ins")).toBe(0);
+    at.mockRestore();
+    expect(await redeem(code)).toEqual({ outcome: "expired" });
   });
 
   it("links only to the session of the app that redeems the code", async () => {
