@@ -93,7 +93,7 @@ const tolerance = 1e-6;
 // at least one addition is zero in exact math; inputs that nearly put two constraints on the
 // same boundary (a target He% rounded to 4 decimals) leave thousandths of a PSI that would
 // render as "+0 PSI" steps.
-const MIN_BLEED_PLAN_ADDITION_PSI = 0.01;
+export const MIN_BLEED_PLAN_ADDITION_PSI = 0.01;
 
 const isCloseToZero = (value: number, eps = tolerance): boolean => Math.abs(value) <= eps;
 
