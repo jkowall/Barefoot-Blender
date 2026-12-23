@@ -11,7 +11,7 @@ The server keeps versions of records and decides nothing. Every device merges wh
 | Each setting: units, gas model, PPO2 limits, oxygen is narcotic, prices | One value each |
 | Tank defaults: size and rated pressure | One value. A size from one device with a pressure from another is a tank nobody has |
 | Each custom gas: name, O2, He | One value, so no mix appears that nobody entered |
-| Each blend history entry | Never changes once made |
+| Each blend history entry | One value. Only its analyzed mix can change after it is made |
 
 These stay on the device: the name, appearance, training mode, the safety acknowledgement, and the numbers in each tab. Appearance stays because a phone in sunlight shouldn't switch a tablet indoors.
 
@@ -21,7 +21,7 @@ These stay on the device: the name, appearance, training mode, the safety acknow
 2. **A default is not a choice.** Untouched settings and the built-in Bank 36 have no record and are never sent.
 3. **Data from before sync** gets a stamp older than any later change. A value equal to its default counts as untouched. If Bank 36 was removed back then, only that device leaves it out, because another may have made it a gas of its own.
 4. **A deletion is final.** It wins over any later edit. The server removes what it held of the record and takes in no later version. Deletions made before a device is paired with an account are not sent to that account: they were no decision about its records.
-5. **History shows the 30 newest entries from all devices** and keeps 200, so removing one shows the next. One that falls off the end is not a deletion and is never sent as one. "Clear history" is, and it also deletes the entries that are not shown.
+5. **History shows the 30 newest entries from all devices** and keeps 200, so removing one shows the next. Their order is that in which they were added: once an analyzed mix is recorded, the entry holds its first stamp as `made`, so the new stamp does not move it. Version 1.3.0 keeps the analyzed mix but does not show it, and puts that entry first. One that falls off the end is not a deletion and is never sent as one. "Clear history" is, and it also deletes the entries that are not shown.
 6. **A pull never changes what the numbers on screen mean.**
    - A gas in use that another device changes or deletes stays selected with its old mix (`src/utils/keptGas.ts`).
    - Changed settings wait in a notice until the person takes them. Pressure and depth inputs are stored in the display unit, so a unit that changed by itself would turn 3000 PSI into 3000 bar. Taking a unit converts them (`src/state/units.ts`), and so does changing one by hand in Settings.
