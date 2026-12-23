@@ -35,6 +35,14 @@ const ID_PATTERN = /^[A-Za-z0-9_:.-]{1,128}$/;
 /** Format check only; the server does not interpret the clock. */
 const HLC_PATTERN = /^[0-9A-Za-z:._-]{1,64}$/;
 
+/**
+ * What one account may keep here, in bytes (blender_usage). Every change is kept as a version, about 200
+ * bytes for a setting and 1 or 2 KB for a blend, so this is many years of use. It is there for a script.
+ */
+const STORAGE_LIMIT = 5_000_000;
+/** Deletions make room but are kept too, so they may go this far past the limit. */
+const DELETIONS_BEYOND = 250_000;
+
 /** What is wrong with a request: a code for its shape, or the one entry that cannot be stored and why. */
 type RequestProblem = string | { readonly entry: VersionKey; readonly reason: "too-large" | "invalid" };
 
@@ -159,6 +167,16 @@ function storing(env: Env, userId: string, request: SyncRequest, now: number) {
   ];
 }
 
+/**
+ * The last statement of a push that stores versions. It does nothing while the account is within its limit
+ * with them. Past it, it stores a null that blender_usage refuses, so nothing from this push is stored. As
+ * part of the transaction it also counts what other devices store at the same moment.
+ */
+function withinStorage(env: Env, userId: string, request: SyncRequest, limit: number) {
+  const allowed = request.changes.every(({ deleted }) => deleted) ? limit + DELETIONS_BEYOND : limit;
+  return env.DB.prepare("INSERT INTO blender_usage (user_id, bytes) SELECT user_id, NULL FROM blender_usage WHERE user_id = ? AND bytes > ?").bind(userId, allowed);
+}
+
 export async function routeSync(request: Request, env: Env, path: string[], deps: Deps): Promise<Response | null> {
   if (path[0] !== "sync") return null;
   if (path.length !== 1) return error(404, "not-found");
@@ -190,8 +208,14 @@ export async function routeSync(request: Request, env: Env, path: string[], deps
     const conflicts = await conflictingVersions(env, session.userId, parsed);
     if (conflicts.length > 0) return json({ error: "conflicting-version", conflicts }, 409);
     try {
-      await env.DB.batch([...storing(env, session.userId, parsed, now), ...storingShared(env, session.userId, shared, now)]);
+      await env.DB.batch([
+        ...storing(env, session.userId, parsed, now),
+        ...storingShared(env, session.userId, shared, now),
+        // Shared settings alone always go: there are only a few of them.
+        ...(parsed.changes.length === 0 ? [] : [withinStorage(env, session.userId, parsed, deps.storageLimit ?? STORAGE_LIMIT)]),
+      ]);
     } catch (cause) {
+      if (cause instanceof Error && /NOT NULL constraint failed: blender_usage/i.test(cause.message)) return error(507, "storage-full");
       if (!(cause instanceof Error) || !/CHECK constraint/i.test(cause.message)) throw cause;
       return json({ error: "conflicting-version", conflicts: await conflictingVersions(env, session.userId, parsed) }, 409);
     }
