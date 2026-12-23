@@ -63,7 +63,7 @@ Native builds (`npm run build:native`, which every mobile script uses) never inc
 
 These steps are the owner's. Each changes production.
 
-1. Confirm rate-limit namespaces `1003` and `1007` are unused in the Cloudflare account.
+1. Confirm rate-limit namespaces `1003` and `1010` are unused in the Cloudflare account.
 2. Apply the migration: `npx wrangler d1 migrations apply barefoot-choptima --remote`. Check that it lists only this repository's files.
 3. Google Cloud: create a web client in the project Choptima uses, with redirect URI `https://trimix-blender.com/api/auth/google/callback`. Put its ID in `GOOGLE_CLIENT_ID`.
 4. Apple: create Services ID `com.trimixblender.barefootblender.web` under the same developer team, with domain `trimix-blender.com` and return URL `https://trimix-blender.com/api/auth/apple/callback`. The team must match Choptima's, or Apple gives the same person a different ID in each app.
