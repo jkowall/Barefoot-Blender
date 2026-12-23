@@ -100,7 +100,7 @@ Any app can start a sign-in with a secret of its own, and the person would see t
 - **Service worker:** `navigateFallbackDenylist` keeps `/api/` out of the app shell. Without it, sign-in breaks for everyone who has visited before.
 - **One address:** accounts answer only on `APP_ORIGIN`. Branch previews and a `workers.dev` address use the same database, so there every account request is refused as if sign-in were off.
 - **Limits:** per client IP, 20 sign-in steps of each kind and 120 other account requests a minute.
-- **Logs:** invocation logs stay off, because a callback URL carries a sign-in code.
+- **Logs:** invocation logs stay off, because a callback URL carries a sign-in code. A refused sign-in logs `sign-in refused` with the provider and a short reason, such as `code-exchange 401 invalid_client` for a wrong Google secret.
 
 ## Turning It On
 
