@@ -41,6 +41,16 @@ export function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
+/**
+ * The Authorization header's bearer token, or null with no such header. A header that is not a bearer
+ * token reads as an empty one, so it never falls back to the cookie. Browsers never add this header by
+ * themselves, and another site cannot, because this API answers no CORS preflight.
+ */
+export function readBearer(request: Request): string | null {
+  const header = request.headers.get("authorization");
+  return header === null ? null : (/^Bearer (\S+)$/i.exec(header)?.[1] ?? "");
+}
+
 export interface CookieOptions {
   readonly maxAgeSeconds: number;
   readonly sameSite: "Lax" | "None";

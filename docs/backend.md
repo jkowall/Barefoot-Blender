@@ -21,7 +21,7 @@ Blender, Choptima, and Planner share one Barefoot account, so they share Choptim
 - **The Worker** reads it at run time. While it is off, account endpoints answer 503, and sign-in starts and callbacks return to the app.
 - **The app** reads it at build time (`__ACCOUNTS__` in `vite.config.ts`). While it is off, the Account row and dialog are not in the bundle.
 
-Native builds (`npm run build:native`, which every mobile script uses) never include accounts yet. Sign-in for the iOS and Android apps is separate work.
+Native builds (`npm run build:native`, which every mobile script uses) also need `ACCOUNTS_IN_NATIVE_BUILDS` in `vite.config.ts`. It is off, because the stores' privacy answers must be updated before a release with accounts.
 
 ## Layout
 
@@ -30,6 +30,7 @@ Native builds (`npm run build:native`, which every mobile script uses) never inc
 | `worker/index.ts` | Entry, `/api/health`, routing |
 | `worker/auth.ts` | Sign-in starts and callbacks, linking, sessions, deletion |
 | `worker/providers.ts`, `worker/idToken.ts` | Google and Apple endpoints, ID token verification |
+| `worker/native.ts`, `src/auth/native.ts` | Sign-in from the iOS and Android apps, server and app halves |
 | `worker/sessions.ts` | Session creation and lookup |
 | `migrations/` | Blender's own tables. Never edit one that has been applied |
 | `src/auth/` | The app's account client and all of its wording |
@@ -39,20 +40,47 @@ Native builds (`npm run build:native`, which every mobile script uses) never inc
 
 | Method and path | What it does |
 | --- | --- |
-| `GET /api/health` | `{ ok, accounts, sync }` |
+| `GET /api/health` | `{ ok, accounts, sync, names }`. `names` is what to call each provider |
 | `GET /api/auth/{google,apple}/start` | Goes to the provider. `?link=1&session=<id>` links instead |
 | `GET /api/auth/google/callback`, `POST /api/auth/apple/callback` | The provider returns here, then to `/?account=<outcome>` |
+| `POST /api/auth/native` | An app swaps its code and secret for a session token |
 | `GET /api/auth/session` | Whether this browser is signed in, and with which providers |
 | `POST /api/auth/signout` | Ends this session |
 | `GET /api/account/sessions`, `DELETE /api/account/sessions/:id` | Lists sessions, ends one |
 | `DELETE /api/account/identities/:provider` | Unlinks a provider, never the last one |
 | `DELETE /api/account` | Deletes the account for all three apps |
 
+## Sign-In in the iOS and Android Apps
+
+The provider's page opens in the phone's browser, not inside the app.
+
+1. The app makes a random secret and opens `/api/auth/<provider>/start?native=<SHA-256 of the secret>`.
+2. After the provider answers, the Worker holds the verified identity in `blender_native_sign_ins` and shows a page with a **Return to the app** link. The link uses the app's URL scheme, `com.trimixblender.barefootblender://account`, and carries a single-use code.
+3. The app sends the code and its secret to `POST /api/auth/native` and gets a session token. Only now is an account created, signed in to, or linked.
+
+- Another app could claim the same URL scheme and read the code, but it can't use it without the secret. It could start a sign-in of its own, though: see Before the Apps.
+- The token goes in an `Authorization` header. A request with that header never uses the cookie, and needs no `Origin` check because a browser never adds it by itself.
+- The token and the secret are in the iOS Keychain, or on Android encrypted with a Keystore key, through `capacitor-secure-storage-plugin`. One volunteer maintains it, so its version is pinned exactly: read its code again before updating it.
+  - On Android it reports a failed write as done, so the app reads each value back.
+  - On Android it falls back to unencrypted storage, still private to the app, if the Keystore can't start. The app can't tell.
+  - The iOS Keychain outlives the app. A fresh install notices that it has never run and forgets the token and secret.
+  - Ending the session from any device makes a token useless.
+- Provider names come from the server, because `scripts/verify-ios-store-copy.mjs` keeps "Google" out of the iOS build.
+- Sessions from the apps are stored as `web`, the only kind Choptima's table accepts.
+
+### Before the Apps
+
+The server refuses sign-in from the apps until `NATIVE_AUTH_ENABLED` is `"true"`, whatever `AUTH_ENABLED` says. An outside review found that the return isn't safe yet:
+
+1. **Verified links (needed).** Any app can register Blender's URL scheme, start a sign-in with its own secret, and receive the code. The person would see the real Google or Apple page. The return must use an `https://trimix-blender.com` address that iOS (Universal Links) and Android (App Links) open only in the app signed by the owner. This needs the Associated Domains capability at Apple, two files under `/.well-known/`, and the fingerprint of the Android signing key.
+2. **Storage.** On Android the plugin can fall back to unencrypted storage. On iOS an encrypted backup can carry the token to another device. Decide whether to patch or replace the plugin.
+3. **Apple token revocation** when an account is deleted.
+
 ## Rules to Keep
 
 - **What an account holds:** a random ID, each provider's ID for the person, and sessions. Google is asked only for `openid` and Apple for no scope, so no name or email address arrives.
 - **Tokens:** D1 stores only SHA-256 hashes of the session and transaction cookies.
-- **Writes:** each needs `Origin` to equal `APP_ORIGIN`, and an `X-Blender-Session` header naming the session the screen showed. Another tab may have signed in to a different account since.
+- **Writes:** each needs `Origin` to equal `APP_ORIGIN` (or a bearer token), and an `X-Blender-Session` header naming the session the screen showed. Another tab may have signed in to a different account since.
 - **Cookies are never cleared.** A late answer could otherwise sign out a newer session. Signing out deletes the row.
 - **Service worker:** `navigateFallbackDenylist` keeps `/api/` out of the app shell. Without it, sign-in breaks for everyone who has visited before.
 - **One address:** accounts answer only on `APP_ORIGIN`. Branch previews and a `workers.dev` address use the same database, so there every account request is refused as if sign-in were off.
@@ -70,6 +98,7 @@ These steps are the owner's. Each changes production.
 5. `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
 6. Update the privacy page, which says there is no account system.
 7. Set `AUTH_ENABLED` to `"true"` and deploy.
+8. For the apps: finish Before the Apps, set `NATIVE_AUTH_ENABLED` to `"true"`, update the App Store and Google Play privacy answers, set `ACCOUNTS_IN_NATIVE_BUILDS` to `true`, try both providers on real devices, and release new versions.
 
 ## Local Development
 
@@ -81,7 +110,6 @@ For the whole flow, put `APP_ORIGIN=http://localhost:8787`, `AUTH_ENABLED=true`,
 
 ## Open Items
 
-- Sign-in for the iOS and Android apps.
-- Whether Apple requires its token to be revoked when an account is deleted.
+- Apple token revocation when an account is deleted. Settle this before an App Store release with accounts.
 - Sessions carry no app name, because Choptima's table has no column for it. So a session from one app works in all three, and the list can't say which app each is from. This needs a migration in Choptima.
 - Deleting the account needs only a session, not a fresh sign-in, as in Choptima. A stolen session could delete it.

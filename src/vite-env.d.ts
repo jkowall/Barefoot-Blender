@@ -2,7 +2,7 @@
 /// <reference types="vite-plugin-pwa/client" />
 
 declare const __APP_VERSION__: string;
-/** Whether this build has accounts: AUTH_ENABLED in wrangler.jsonc, and never in a native build. */
+/** Whether this build has accounts: AUTH_ENABLED in wrangler.jsonc, plus a switch in vite.config.ts for native builds. */
 declare const __ACCOUNTS__: boolean;
 
 interface ImportMetaEnv {

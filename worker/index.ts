@@ -7,6 +7,7 @@
 import type { Env } from "./env";
 import { authEnabled, routeAuth, type Deps } from "./auth";
 import { error, json } from "./http";
+import { PROVIDER_NAMES } from "./providers";
 
 /**
  * The same deployment also answers on addresses such as a branch preview's, with the real database
@@ -22,7 +23,7 @@ export async function handle(request: Request, bindings: Env, deps: Deps): Promi
 
   try {
     if (path.length === 1 && path[0] === "health" && request.method === "GET") {
-      return json({ ok: true, accounts: authEnabled(env), sync: false });
+      return json({ ok: true, accounts: authEnabled(env), sync: false, names: PROVIDER_NAMES });
     }
     return (await routeAuth(request, env, path, deps)) ?? error(404, "not-found");
   } catch (cause) {

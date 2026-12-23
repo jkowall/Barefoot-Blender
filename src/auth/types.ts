@@ -54,6 +54,8 @@ export interface Health {
   readonly accounts: "on" | "off" | "no-answer";
   /** Whether the Worker takes records. Never true while accounts are off. */
   readonly sync: boolean;
+  /** What the server calls each provider. Its ID stands in for one the answer leaves out. */
+  readonly names: Readonly<Record<Provider, string>>;
 }
 
 export type AccountResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly failure: AccountFailure };

@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "./env";
+import { sha256Base64Url } from "./encoding";
 import { clearKeyCache } from "./idToken";
 import { SESSION_HEADER } from "./auth";
 import { handle } from "./index";
@@ -28,6 +29,7 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
     DB: db,
     APP_ORIGIN: ORIGIN,
     AUTH_ENABLED: "true",
+    NATIVE_AUTH_ENABLED: "true",
     GOOGLE_CLIENT_ID: "google-client",
     GOOGLE_CLIENT_SECRET: "google-secret",
     APPLE_SERVICES_ID: "apple-services-id",
@@ -145,7 +147,7 @@ describe("routing and switches", () => {
 
   it("reports health and which features are on", async () => {
     const response = await new Browser(makeEnv({ AUTH_ENABLED: undefined })).request("/api/health");
-    expect(await response.json()).toEqual({ ok: true, accounts: false, sync: false });
+    expect(await response.json()).toEqual({ ok: true, accounts: false, sync: false, names: { google: "Google", apple: "Apple" } });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
@@ -820,6 +822,147 @@ describe("account writes bound to the session the app showed", () => {
   });
 });
 
+describe("sign-in from the iOS and Android apps", () => {
+  const SECRET = "s".repeat(43);
+
+  /** The link on the page that ends the browser's part. */
+  async function appLink(response: Response): Promise<URLSearchParams> {
+    expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    const address = /href="com\.trimixblender\.barefootblender:\/\/account\?([^"]*)"/.exec(await response.text());
+    return new URLSearchParams(address?.[1]);
+  }
+
+  /** The browser's part of a sign-in, up to the page that returns to the app. */
+  async function throughBrowser(provider: "google" | "apple", subject: string, secret = SECRET, answer?: string): Promise<URLSearchParams> {
+    const browser = new Browser();
+    const start = await browser.request(`/api/auth/${provider}/start?native=${await sha256Base64Url(secret)}`);
+    const query = new URL(start.headers.get("location")!).searchParams;
+    const [nonce, state] = [query.get("nonce")!, query.get("state")!];
+    if (provider === "google") {
+      nextGoogleToken = () => google.sign(idClaims("https://accounts.google.com", "google-client", subject, nonce));
+      return appLink(await browser.request(`/api/auth/google/callback?state=${state}&${answer ?? "code=c"}`));
+    }
+    const id_token = await apple.sign(idClaims("https://appleid.apple.com", "apple-services-id", subject, nonce));
+    return appLink(
+      await browser.request("/api/auth/apple/callback", { method: "POST", body: new URLSearchParams({ state, id_token }), origin: "https://appleid.apple.com" }),
+    );
+  }
+
+  /** A request as the app sends it: no cookie, no Origin, and the token when it has one. */
+  async function app(path: string, method = "GET", token?: string, extra: { body?: unknown; shown?: string } = {}): Promise<{ status: number; body: Record<string, unknown> }> {
+    const headers: Record<string, string> = {};
+    if (token !== undefined) headers.authorization = `Bearer ${token}`;
+    if (extra.shown !== undefined) headers[SESSION_HEADER] = extra.shown;
+    const body = extra.body === undefined ? undefined : JSON.stringify(extra.body);
+    const response = await new Browser().request(path, { method, headers, body, origin: null });
+    expect(response.headers.getSetCookie()).toEqual([]);
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+  }
+
+  const redeem = async (code: string | null, link: string | null = null, token?: string, secret = SECRET): Promise<Record<string, unknown>> =>
+    (await app("/api/auth/native", "POST", token, { body: { code, secret, link } })).body;
+
+  const signIn = async (subject: string): Promise<{ token: string; id: string }> => {
+    const token = (await redeem((await throughBrowser("google", subject)).get("code"))).token as string;
+    return { token, id: (await app("/api/auth/session", "GET", token)).body.sessionId as string };
+  };
+
+  const count = (table: string): number => (db.raw.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+
+  it("touches no account until the app redeems its code, and then gives it a session", async () => {
+    const code = (await throughBrowser("google", "g-sub")).get("code");
+    expect(count("users") + count("sessions")).toBe(0);
+    const answer = await redeem(code);
+    expect(answer).toMatchObject({ outcome: "signed-in" });
+    expect((await app("/api/auth/session", "GET", answer.token as string)).body).toMatchObject({ signedIn: true, providers: ["google"] });
+    expect(JSON.stringify(db.raw.prepare("SELECT * FROM sessions").all())).not.toContain(answer.token as string);
+    expect(count("blender_native_sign_ins")).toBe(0);
+  });
+
+  it("reaches the account the website made", async () => {
+    const browser = new Browser();
+    await browser.signInWithApple("a-sub");
+    const token = (await redeem((await throughBrowser("apple", "a-sub")).get("code"))).token as string;
+    const { accountId } = (await (await browser.request("/api/auth/session")).json()) as { accountId: string };
+    expect((await app("/api/auth/session", "GET", token)).body.accountId).toBe(accountId);
+  });
+
+  it("refuses a code without its secret, and leaves it for the app that has it", async () => {
+    const code = (await throughBrowser("google", "g-sub")).get("code");
+    expect(await redeem(code, null, undefined, "x".repeat(43))).toEqual({ outcome: "expired" });
+    expect(await redeem(code)).toMatchObject({ outcome: "signed-in" });
+    expect(await redeem(code)).toEqual({ outcome: "expired" });
+  });
+
+  it("refuses a code that is too old", async () => {
+    const code = (await throughBrowser("google", "g-sub")).get("code");
+    clock += 16 * 60_000;
+    expect(await redeem(code)).toEqual({ outcome: "expired" });
+    expect(count("users")).toBe(0);
+  });
+
+  it("links only to the session of the app that redeems the code", async () => {
+    const mine = await signIn("g-mine");
+    const other = await signIn("g-other");
+    expect(await redeem((await throughBrowser("apple", "a-1")).get("code"), mine.id)).toEqual({ outcome: "signed-out" });
+    expect(await redeem((await throughBrowser("apple", "a-1")).get("code"), mine.id, other.token)).toEqual({ outcome: "session-changed" });
+    expect(await redeem((await throughBrowser("apple", "a-1")).get("code"), mine.id, mine.token)).toEqual({ outcome: "linked" });
+    expect((await app("/api/auth/session", "GET", mine.token)).body.providers).toEqual(["apple", "google"]);
+    expect(await redeem((await throughBrowser("apple", "a-1")).get("code"), other.id, other.token)).toEqual({ outcome: "identity-in-use" });
+  });
+
+  it("returns to the app, with no code, when the sign-in did not finish", async () => {
+    const cancelled = await throughBrowser("google", "g", SECRET, "error=access_denied");
+    expect(Object.fromEntries(cancelled)).toEqual({ outcome: "cancelled" });
+    const challenge = await sha256Base64Url(SECRET);
+    const off = new Browser(makeEnv({ AUTH_ENABLED: "false" }));
+    expect((await appLink(await off.request(`/api/auth/google/start?native=${challenge}`))).get("outcome")).toBe("unavailable");
+    const limited = new Browser(makeEnv({ AUTH_LIMITER: { limit: async () => ({ success: false }) } }));
+    expect((await appLink(await limited.request(`/api/auth/google/start?native=${challenge}`))).get("outcome")).toBe("rate-limited");
+    for (const env of [{ AUTH_ENABLED: "false" }, { DB: { prepare: () => { throw new Error("down"); }, batch: () => { throw new Error("down"); } } }]) {
+      const browser = new Browser(makeEnv(env));
+      browser.cookies.set("__Host-blender_oauth", "b".repeat(43));
+      const wanted = "DB" in env ? "failed" : "unavailable";
+      expect((await appLink(await browser.request("/api/auth/google/callback?state=n.x&code=c"))).get("outcome")).toBe(wanted);
+      if ("DB" in env) {
+        const form = { method: "POST", body: new URLSearchParams({ state: "n.x" }), origin: "https://appleid.apple.com" };
+        expect((await appLink(await browser.request("/api/auth/apple/callback", form))).get("outcome")).toBe(wanted);
+      }
+    }
+    // Another browser: no cookie names the sign-in, but its state still says an app started it.
+    expect((await appLink(await new Browser().request("/api/auth/google/callback?state=n.x&code=c"))).get("outcome")).toBe("expired");
+  });
+
+  it("is refused by itself while only the website's sign-in is on", async () => {
+    const browser = new Browser(makeEnv({ NATIVE_AUTH_ENABLED: "false" }));
+    const start = await browser.request(`/api/auth/google/start?native=${await sha256Base64Url(SECRET)}`);
+    expect((await appLink(start)).get("outcome")).toBe("unavailable");
+    expect((await browser.request("/api/auth/native", { method: "POST", body: "{}" })).status).toBe(503);
+    expect(count("oauth_transactions") + count("blender_native_sign_ins")).toBe(0);
+    expect(outcome(await browser.signInWithGoogle("g-web"))).toBe("signed-in");
+  });
+
+  it("manages the account with the token, still naming the session shown", async () => {
+    const { token, id } = await signIn("g-sub");
+    expect((await app("/api/account", "DELETE", token)).status).toBe(409);
+    expect((await app("/api/account", "DELETE", "t".repeat(43), { shown: id })).status).toBe(401);
+    await throughBrowser("google", "g-sub", "u".repeat(43));
+    expect((await app("/api/account", "DELETE", token, { shown: id })).body).toEqual({ deleted: true });
+    expect(count("users") + count("blender_native_sign_ins")).toBe(0);
+  });
+
+  it("never falls back to the cookie when there is an Authorization header", async () => {
+    const browser = new Browser();
+    await browser.signInWithGoogle("g-sub");
+    for (const authorization of ["Basic abc", "Bearer wrong", "Bearer"]) {
+      expect(await (await browser.request("/api/auth/session", { headers: { authorization } })).json()).toEqual({ signedIn: false });
+      const write = await browser.request("/api/account", { method: "DELETE", origin: "https://evil.example", headers: { authorization } });
+      expect(write.status).toBe(401);
+    }
+  });
+});
+
 describe("the shared database", () => {
   it("never names another app's sync table, and creates only its own", () => {
     const read = (dir: string, wanted: (name: string) => boolean): string =>
@@ -828,7 +971,7 @@ describe("the shared database", () => {
     expect(source).toContain("blender_versions");
     expect(source).not.toMatch(/record_versions|planner_versions/);
     const statements = read(join(import.meta.dirname, "..", "migrations"), (name) => name.endsWith(".sql")).replace(/^--.*$/gm, "");
-    expect(statements.match(/CREATE TABLE \w+/g)).toEqual(["CREATE TABLE blender_versions"]);
+    expect(statements.match(/CREATE TABLE \w+/g)).toEqual(["CREATE TABLE blender_versions", "CREATE TABLE blender_native_sign_ins"]);
     expect(statements).not.toMatch(/ALTER|DROP/i);
   });
 });

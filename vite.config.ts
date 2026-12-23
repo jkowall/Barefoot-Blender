@@ -7,10 +7,12 @@ import packageJson from "./package.json";
 
 // One switch for both halves: the Worker reads AUTH_ENABLED when it runs, and the app is built with or
 // without accounts by the same line of wrangler.jsonc. A native build (VITE_NATIVE_BUILD=true, set by the
-// mobile scripts) never has them. ACCOUNTS=true or false overrides it, to try the screens locally.
+// mobile scripts) also needs the switch below, because the stores' privacy answers must be updated first. ACCOUNTS=true or false overrides it, to try the screens locally.
+const ACCOUNTS_IN_NATIVE_BUILDS = false;
+
 const hasAccounts = (): boolean => {
-  if (process.env.VITE_NATIVE_BUILD === "true") return false;
   if (process.env.ACCOUNTS !== undefined) return process.env.ACCOUNTS === "true";
+  if (process.env.VITE_NATIVE_BUILD === "true" && !ACCOUNTS_IN_NATIVE_BUILDS) return false;
   const config = readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8");
   const value = /^\s*"AUTH_ENABLED":\s*"(true|false)"/m.exec(config)?.[1];
   if (value === undefined) throw new Error('wrangler.jsonc must set AUTH_ENABLED to "true" or "false"');

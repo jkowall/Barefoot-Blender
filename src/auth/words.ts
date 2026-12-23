@@ -2,10 +2,15 @@
  * The Account dialog's words. Nothing here says that signing in copies, backs up, or syncs anything: no
  * sync exists. `words.test.ts` holds that line.
  */
-import type { AccountFailure, AccountOutcome, Provider } from "./types";
 import type { MessageTone } from "barefoot-design";
+import { isNativeApp } from "../utils/platform";
+import type { AccountFailure, AccountOutcome } from "./types";
 
-export const PROVIDER_NAMES: Readonly<Record<Provider, string>> = { google: "Google", apple: "Apple" };
+/**
+ * What the person signs in on. The provider names are not here: the server gives them, because
+ * scripts/verify-ios-store-copy.mjs keeps some of them out of the iOS build.
+ */
+const PLACE = isNativeApp() ? "app" : "browser";
 
 export const ACCOUNT = {
   title: "Account",
@@ -16,7 +21,7 @@ export const ACCOUNT = {
   unavailable: "Accounts are not available yet. The app works fully without one.",
   /** What an account is, shown whenever sign-in is offered. */
   intro: "A Barefoot account is optional, and one account works in Blender, Choptima, and Planner. It holds a random identifier, the ID each linked provider gives you, and your sessions. It holds no name and no email address.",
-  recordsStay: "Signing in does not copy, back up, or sync anything. Your settings, gases, and blend history stay in this browser only, as they do without an account.",
+  recordsStay: `Signing in does not copy, back up, or sync anything. Your settings, gases, and blend history stay in this ${PLACE} only, as they do without an account.`,
   signIn: (provider: string) => `Sign in with ${provider}`,
   signInHint: "Opens the provider's sign-in page, then brings you back here.",
   methodsTitle: "Sign-in methods",
@@ -28,7 +33,7 @@ export const ACCOUNT = {
   sessionsTitle: "Sessions",
   sessionsIntro: "Every place signed in to this account, in Blender, Choptima, and Planner. The list does not say which app. A session ends by itself 90 days after its sign-in.",
   sessionsFailed: "The list of sessions could not be read.",
-  thisBrowser: "Blender in this browser",
+  thisBrowser: isNativeApp() ? "This app" : "Blender in this browser",
   otherSession: "Another sign-in",
   signedInAt: "Signed in",
   lastUsed: "Last used",
@@ -48,7 +53,7 @@ export const ACCOUNT = {
   unreachableBody: "The account could not be read just now. The app works fully without an account.",
   /** The two reads of the account came back under different sessions, so neither is shown. */
   changedTitle: "The sign-in changed while the account was being read",
-  changedBody: "This browser may have signed in or out in another tab. No account is shown until it is read again.",
+  changedBody: `This ${PLACE} may have signed in or out in another tab. No account is shown until it is read again.`,
 } as const;
 
 /** One message after a sign-in or link comes back to the app, with its tone. Never green: nothing here is a check. */
@@ -61,15 +66,15 @@ export const OUTCOME_MESSAGES: Readonly<Record<AccountOutcome, { readonly tone: 
   uncertain: { tone: "caution", text: "The server had a problem before it could confirm the sign-in, so whether it was completed is not known. Check the account below, and try again if it is not as you expect." },
   "identity-in-use": { tone: "caution", text: "That sign-in belongs to another account, so it was not linked. Nothing changed." },
   "provider-already-linked": { tone: "caution", text: "This account already has a sign-in from that provider, so it was not linked. Nothing changed." },
-  "signed-out": { tone: "caution", text: "This browser was signed out before the link finished, so nothing was linked." },
-  "session-changed": { tone: "caution", text: "This browser signed in or out in another tab since the account was shown, so nothing was linked. Check the account below and choose again." },
+  "signed-out": { tone: "caution", text: `This ${PLACE} was signed out before the link finished, so nothing was linked.` },
+  "session-changed": { tone: "caution", text: `This ${PLACE} signed in or out in another tab since the account was shown, so nothing was linked. Check the account below and choose again.` },
   "rate-limited": { tone: "caution", text: "Too many sign-in attempts from this connection. Nothing changed. Wait a minute and try again." },
   unavailable: { tone: "caution", text: "Sign-in with that provider is not available right now. Nothing changed." },
 };
 
 /** After an action, what happened. */
 export const ACTION_MESSAGES = {
-  signedOut: "Signed out of Blender in this browser. What is on this device stays.",
+  signedOut: `Signed out of Blender in this ${PLACE}. What is on this device stays.`,
   sessionEnded: "The session is ended.",
   unlinked: (provider: string) => `${provider} is unlinked. Whoever signed in with it before stays signed in until that session ends. You can end it in the list.`,
   deleted: "The account is deleted. What is on this device stays.",
@@ -83,9 +88,9 @@ export const ACTION_MESSAGES = {
 export const FAILURE_MESSAGES: Readonly<Record<AccountFailure, string>> = {
   offline: "The account server did not answer, so whether this was done is unconfirmed. Check the account below before trying again.",
   unavailable: "Accounts are not available right now. Nothing changed.",
-  "signed-out": "This browser is no longer signed in. Nothing changed.",
+  "signed-out": `This ${PLACE} is no longer signed in. Nothing changed.`,
   "last-identity": "The last sign-in method cannot be unlinked. Nothing changed.",
-  "session-changed": "This browser signed in or out in another tab since the account was shown, so nothing was done. Check the account below and choose again.",
+  "session-changed": `This ${PLACE} signed in or out in another tab since the account was shown, so nothing was done. Check the account below and choose again.`,
   "not-found": "That is no longer on the account. The list shows what is.",
   refused: "The server refused the request. Nothing changed.",
   "rate-limited": "Too many requests. Wait a minute and try again. Nothing changed.",

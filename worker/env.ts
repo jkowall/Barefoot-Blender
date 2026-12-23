@@ -41,6 +41,8 @@ export interface Env {
   readonly APP_ORIGIN: string;
   /** "true" turns sign-in on. Anything else leaves every account endpoint answering 503. */
   readonly AUTH_ENABLED?: string;
+  /** "true" also lets the iOS and Android apps sign in. See "Before the Apps" in docs/backend.md. */
+  readonly NATIVE_AUTH_ENABLED?: string;
 
   /** Google web OAuth client ID (public). */
   readonly GOOGLE_CLIENT_ID?: string;
