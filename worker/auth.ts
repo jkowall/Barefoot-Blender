@@ -52,6 +52,8 @@ export interface Deps {
   readonly fetch: typeof fetch;
   /** How many versions one sync answer holds. Tests make it small. */
   readonly pullPage?: number;
+  /** How many bytes of versions one account may keep. Tests make it small. */
+  readonly storageLimit?: number;
 }
 
 export const OAUTH_COOKIE = "__Host-blender_oauth";

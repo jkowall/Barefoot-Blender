@@ -25,6 +25,8 @@ let tokenEndpointFailure: Error | null;
 let tokenRequests: URLSearchParams[];
 /** What the provider says about the email address in the tokens signed from now on. */
 let emailClaims: Record<string, unknown>;
+/** The storage an account may use, when a test makes it small. */
+let storageLimit: number | undefined;
 
 function makeEnv(overrides: Partial<Env> = {}): Env {
   return {
@@ -76,7 +78,7 @@ class Browser {
     const method = init.method ?? "GET";
     const origin = init.origin === undefined ? (method === "GET" ? null : ORIGIN) : init.origin;
     if (origin !== null) headers.set("origin", origin);
-    return handle(new Request(`${ORIGIN}${path}`, { ...init, headers }), this.env, { now: () => clock, fetch: fakeFetch });
+    return handle(new Request(`${ORIGIN}${path}`, { ...init, headers }), this.env, { now: () => clock, fetch: fakeFetch, storageLimit });
   }
 
   /** The answer arrives: applies the cookies it sets or clears, to whatever the browser holds by now. */
@@ -138,6 +140,7 @@ beforeEach(async () => {
   db = createTestD1();
   clock = START;
   tokenRequests = [];
+  storageLimit = undefined;
   emailClaims = {};
   tokenEndpointFailure = null;
   google = await createTestProvider("g1");
@@ -1186,6 +1189,49 @@ describe("sync", () => {
     expect((await sync(laptop, [], "laptop", pulled.cursor)).changes).toEqual([]);
   });
 
+  describe("once the account is full", () => {
+    const usage = () => db.raw.prepare("SELECT user_id AS id, bytes FROM blender_usage").all() as { id: string; bytes: number }[];
+    const counted = () =>
+      (db.raw.prepare("SELECT SUM(100 + LENGTH(CAST(record_id || hlc || device_id || COALESCE(body, '') AS BLOB))) AS bytes FROM blender_versions").get() as { bytes: number | null }).bytes ?? 0;
+    const big = (id: string, hlc: string) => gasChange(id, hlc, JSON.stringify({ v: "é".repeat(200) }));
+
+    it("stores nothing more but deletions, which make room again", async () => {
+      storageLimit = 1_200;
+      const browser = await signedIn();
+      await sync(browser, [big("a", "1"), big("b", "2")]);
+      expect(usage()[0].bytes).toBe(counted());
+      const before = stored();
+      const refused = await call(browser, { deviceId: "d1", cursor: 0, changes: [big("c", "3")], shared: [{ name: "name", value: "Jo", changedAt: 1 }] });
+      expect([refused.status, await refused.json()]).toEqual([507, { error: "storage-full" }]);
+      expect(stored()).toEqual(before);
+      expect(db.raw.prepare("SELECT COUNT(*) AS n FROM account_settings").get()).toEqual({ n: 0 });
+      // A retry of what is stored, a look, and a shared setting still go.
+      await sync(browser, [big("a", "1")]);
+      expect((await call(browser, { deviceId: "d1", cursor: 0, changes: [], shared: [{ name: "name", value: "Jo", changedAt: 1 }] })).status).toBe(200);
+      await sync(browser, [gasChange("a", "4", null)]);
+      await sync(browser, [big("c", "3")]);
+      expect(usage()[0].bytes).toBe(counted());
+    });
+
+    it("takes deletions a little past the limit, not without end", async () => {
+      storageLimit = 0;
+      const browser = await signedIn();
+      await sync(browser, [gasChange("a", "1", null)]);
+      storageLimit = -250_000;
+      expect((await call(browser, { deviceId: "d1", cursor: 0, changes: [gasChange("b", "2", null)] })).status).toBe(507);
+    });
+
+    it("counts each account alone, and forgets the count with the account", async () => {
+      storageLimit = 700;
+      const [one, other] = [await signedIn("one"), await signedIn("other")];
+      await sync(one, [big("a", "1")]);
+      await sync(other, [big("a", "1")]);
+      expect(usage()).toHaveLength(2);
+      db.raw.prepare("DELETE FROM users WHERE id = ?").run(await accountId(one));
+      expect(usage()).toEqual([{ id: await accountId(other), bytes: counted() }]);
+    });
+  });
+
   describe("of the settings every Barefoot app shares", () => {
     const shared = async (browser: Browser, changes?: unknown): Promise<Response> => call(browser, { deviceId: "d1", cursor: 0, shared: changes });
     const settings = async (browser: Browser, changes?: unknown): Promise<unknown> => ((await (await shared(browser, changes)).json()) as SyncPage).shared;
@@ -1462,7 +1508,7 @@ describe("the shared database", () => {
     expect(source).toContain("blender_versions");
     expect(source).not.toMatch(/record_versions|planner_versions/);
     const statements = read(join(import.meta.dirname, "..", "migrations"), (name) => name.endsWith(".sql")).replace(/^--.*$/gm, "");
-    expect(statements.match(/CREATE TABLE \w+/g)).toEqual(["CREATE TABLE blender_versions", "CREATE TABLE blender_native_sign_ins"]);
+    expect(statements.match(/CREATE TABLE \w+/g)).toEqual(["CREATE TABLE blender_versions", "CREATE TABLE blender_native_sign_ins", "CREATE TABLE blender_usage"]);
     expect(statements.match(/ALTER TABLE (?!blender_)|DROP/gi)).toBeNull();
   });
 });

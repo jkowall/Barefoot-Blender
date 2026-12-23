@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **Storage Limit for Sync**: An account can keep 5 MB of synced data from Blender, which is thousands of blends and settings changes. If it is ever full, Account says so, changes wait on the device, and deleting blends makes room.
+
 ## [1.6.1] - 2026-12-23
 
 ### Changed
