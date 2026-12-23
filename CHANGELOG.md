@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- **Sync Timing**: An open app now looks for changes from your other devices once a minute, like Choptima and Planner. In 1.6.0 it looked every 15 seconds. Changes you make still go out after about a second, and it still looks at once when you open it, return to it, or get your connection back.
+
 ## [1.6.0] - 2026-12-23
 
 ### Changed
