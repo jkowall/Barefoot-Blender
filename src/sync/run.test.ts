@@ -4,7 +4,7 @@ import type { SyncCall } from "./call";
 import { createSyncCall } from "./call";
 import { change, gasesOf, pair, recordsFrom, waitingCount, type LocalChange } from "./records";
 import { runSync } from "./run";
-import { AFTER_CHANGE_MS, createSyncService, type SyncStatus } from "./service";
+import { AFTER_CHANGE_MS, IDLE_MS, IN_USE_MS, USE_LASTS_MS, createSyncService, type SyncStatus } from "./service";
 import { DAMAGED_KEY, RECORDS_KEY, openRecords, type RecordStore } from "./store";
 
 const NOW = Date.UTC(2026, 11, 22, 12);
@@ -266,6 +266,46 @@ describe("when it syncs", () => {
     online = true;
     await vi.advanceTimersByTimeAsync(30_000);
     expect([sync.last()?.outcome, waitingCount(store.get())]).toEqual(["done", 0]);
+  });
+
+  test("looks for changes from elsewhere by itself while in view, and at once on a return, without showing that it does", async () => {
+    let inView = true;
+    const call = vi.fn<SyncCall>(async (batch) => ({ kind: "page", page: page(batch.changes.length) }));
+    const session = vi.fn(async () => signedIn);
+    const sync = service(open(), call, session, () => inView);
+    await sync.begin("me");
+    const during: (boolean | undefined)[] = [];
+    call.mockImplementation(async (batch) => {
+      during.push(sync.last()?.running);
+      return { kind: "page", page: page(batch.changes.length) };
+    });
+    await vi.advanceTimersByTimeAsync(4 * IN_USE_MS);
+    expect([during, session.mock.calls.length]).toEqual([[false, false, false, false], 1]);
+    // Left open and untouched, it looks less often.
+    await vi.advanceTimersByTimeAsync(USE_LASTS_MS);
+    during.length = 0;
+    await vi.advanceTimersByTimeAsync(2 * IDLE_MS);
+    expect(during.length).toBe(2);
+    inView = false;
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(during.length).toBe(2);
+    inView = true;
+    sync.returned();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(during.length).toBe(3);
+  });
+
+  test("asks who is signed in once a call was refused", async () => {
+    let account = "me";
+    const session = vi.fn(async () => ({ ...signedIn, value: { ...signedIn.value, accountId: account } }));
+    const call: SyncCall = async (batch) => (batch.accountId === account ? { kind: "page", page: page(batch.changes.length) } : { kind: "account-changed" });
+    const sync = service(open(), call, session);
+    await sync.begin("me");
+    account = "someone-else";
+    await vi.advanceTimersByTimeAsync(IN_USE_MS);
+    expect(sync.last()?.outcome).toBe("account-changed");
+    await vi.advanceTimersByTimeAsync(IN_USE_MS);
+    expect(sync.last()?.outcome).toBe("other-account");
   });
 
   test("waits for the person once signed out, and goes on after the sign-in", async () => {

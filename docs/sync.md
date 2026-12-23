@@ -64,7 +64,7 @@ If sync is switched off again after being on, a device with synced records lists
 - A push the account has no room for gets 507 `storage-full`, and nothing of it is stored. The device then sends only its deletions, tries the rest once more if any went, and still takes what other devices sent. The rest waits, and the Account screen says so. **The server doesn't send this yet.** It may only start once the app versions that understand it are out.
 - An entry the server can't store gets 422. It stays on the device, and the Account screen lists it.
 
-A device syncs at start, 5 seconds after a change, when it returns to view or online, and every 5 minutes in view. One tab syncs at a time (`blender-sync` lock).
+Nobody should have to press "Sync now" (Jonah, 2026-12-23). A device syncs at start, a second after a change, and at once when it returns to view or online. In view it looks for changes every 15 seconds, or every minute once nothing was done for 5 minutes. A change made in Settings goes when Settings closes. Versions 1.3.0 to 1.5.0 wait 5 seconds and 5 minutes. One tab syncs at a time (`blender-sync` lock).
 
 ## Layout
 
