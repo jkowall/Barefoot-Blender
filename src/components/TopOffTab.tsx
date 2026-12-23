@@ -22,6 +22,7 @@ import {
   formatGasOptionLabel,
   formatNumber,
   formatPressure,
+  formatTank,
   formatSignedPressure
 } from "../utils/format";
 import { calculateRealGasTopOff, realGasMolesToFreeGasCuFt, type RealGasTopOffResult } from "../utils/realGasBlend";
@@ -816,6 +817,7 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
       {result && (
         <AccordionItem title="Fill Cost" defaultOpen={true}>
           <TankContextFields
+            pressureUnit={settings.pressureUnit}
             tankSizeCuFt={topOff.tankSizeCuFt}
             tankRatedPressurePsi={topOff.tankRatedPressurePsi}
             defaultTankSizeCuFt={settings.defaultTankSizeCuFt}
@@ -832,7 +834,7 @@ const TopOffTab = ({ settings, topOffOptions: listedGases, trainingModeEnabled }
                   </div>
                 ))}
               </div>
-              <div className="table-note">Tank basis: {formatNumber(tankSizeCuFt, 2)} cu ft @ {formatNumber(tankRatedPressurePsi, 0)} PSI.</div>
+              <div className="table-note">Tank basis: {formatTank(tankSizeCuFt, tankRatedPressurePsi, settings.pressureUnit)}.</div>
               {fillCostPlan && fillCostPlan.basis !== "ideal" && (
                 <div className="table-note">{formatFillCostBasis(fillCostPlan.basis, settings.temperatureUnit)}</div>
               )}

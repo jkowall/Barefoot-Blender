@@ -110,6 +110,8 @@ const STAGES = ["helium", "oxygen", "topoff"];
 const isStageMap = (check: (value: unknown) => boolean) => (value: unknown): boolean =>
   isRecord(value) && Object.entries(value).every(([stage, held]) => STAGES.includes(stage) && check(held));
 
+const isAnalysis = (value: unknown): boolean => isRecord(value) && isMix(value.o2, value.he ?? 0);
+
 const isBlend = (value: Record<string, unknown>): boolean => {
   const { steps } = value;
   return (
@@ -132,6 +134,8 @@ const isBlend = (value: Record<string, unknown>): boolean => {
     optional(isStageMap(isNumber))(value.stageTemperaturesF) &&
     optional(isStageMap((held) => typeof held === "boolean"))(value.stageTemperatureTouched) &&
     optional(isText)(value.estimatedCostBasis) &&
+    optional(isAnalysis)(value.analysis) &&
+    optional(isText)(value.made) &&
     Array.isArray(steps) &&
     steps.every(
       (step) => isRecord(step) && ["bleed", ...STAGES].includes(step.kind as string) && isNumber(step.amountPsi) && isText(step.gasName)
@@ -139,7 +143,10 @@ const isBlend = (value: Record<string, unknown>): boolean => {
   );
 };
 
-export type BlendValue = Omit<StandardBlendHistoryEntry, "id">;
+export type BlendValue = Omit<StandardBlendHistoryEntry, "id"> & {
+  /** The stamp it was added with, once its analysis has changed. It keeps its place in the history by this. */
+  made?: string;
+};
 
 /** Whether a value is one this version of the app can hold. `unknown` is a setting only a newer version has. */
 export const checkValue = (kind: string, id: string, value: unknown): "ok" | "invalid" | "unknown" => {

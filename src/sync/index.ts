@@ -6,8 +6,9 @@
 import { createAccountClient } from "../auth/client";
 import { createNativeFetch, nativeClientOptions } from "../auth/native";
 import { useSessionStore, type SessionState } from "../state/session";
-import { useSettingsStore, type GasDefinition, type SettingsSnapshot } from "../state/settings";
+import { useSettingsStore, type GasDefinition, type PressureUnit, type SettingsSnapshot } from "../state/settings";
 import { following } from "../state/sharedStorage";
+import { formatTank } from "../utils/format";
 import { keepGas } from "../utils/keptGas";
 import { isNativeApp } from "../utils/platform";
 import { CALL_TIMEOUT_MS, createSyncCall } from "./call";
@@ -69,11 +70,12 @@ export const keepInputs = (inputs: Inputs, before: readonly GasDefinition[], aft
   };
 };
 
-const describe = (value: unknown): string => {
+const describe = (value: unknown, unit: PressureUnit): string => {
   if (value === null) return "none";
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (typeof value === "object") {
     const { size, pressure } = value as { size: number | null; pressure: number | null };
+    if (unit === "bar" && size !== null && pressure !== null) return formatTank(size, pressure, unit);
     return `${size ?? "none"} cu ft at ${pressure ?? "none"} PSI`;
   }
   if (value === "ideal") return "Ideal partial pressure";
@@ -91,6 +93,7 @@ const nameOf = (set: RecordSet, key: string): string => {
 
 const viewOf = (set: RecordSet, isSaved: boolean): Omit<SyncView, "running" | "outcome"> => {
   const held = { newer: 0, ahead: 0, invalid: 0 };
+  const unit = settingInUse(set, "pressureUnit") as PressureUnit;
   for (const { reason } of Object.values(set.held)) held[reason] += 1;
   return {
     accountId: set.pairing?.accountId,
@@ -103,7 +106,7 @@ const viewOf = (set: RecordSet, isSaved: boolean): Omit<SyncView, "running" | "o
     isSaved,
     offered: Object.entries(SETTINGS)
       .filter(([id]) => canonical(settingInUse(set, id)) !== canonical(settingValue(set, id)))
-      .map(([id, { label }]) => ({ id, label, from: describe(settingInUse(set, id)), to: describe(settingValue(set, id)) }))
+      .map(([id, { label }]) => ({ id, label, from: describe(settingInUse(set, id), unit), to: describe(settingValue(set, id), unit) }))
   };
 };
 

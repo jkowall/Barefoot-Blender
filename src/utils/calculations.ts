@@ -1582,6 +1582,14 @@ export const calculateGasCost = (
   };
 };
 
+// Air's O2 per unit of N2, using the same 21/79 split as the built-in Air gas.
+const AIR_O2_PER_N2 = 0.21 / 0.79;
+
+/**
+ * Price of one cubic foot of a gas. Air costs the top-off price as entered, also inside a banked mix.
+ * Only O2 beyond what air brings with the mix's N2 costs the O2 price, so a banked nitrox costs the
+ * same as the oxygen and air it is made from.
+ */
 const calculateGasUnitPrice = (gas: GasSelection, costSettings: CostSettings): number => {
   const pricePerCuFtO2 = costSettings.pricePerCuFtO2 ?? 0;
   const pricePerCuFtHe = costSettings.pricePerCuFtHe ?? 0;
@@ -1590,8 +1598,10 @@ const calculateGasUnitPrice = (gas: GasSelection, costSettings: CostSettings): n
   const o2Fraction = fraction(gas.o2);
   const heFraction = fraction(gas.he);
   const n2Fraction = Math.max(0, 1 - o2Fraction - heFraction);
+  const addedO2Fraction = Math.max(0, o2Fraction - (n2Fraction * AIR_O2_PER_N2));
+  const airFraction = o2Fraction + n2Fraction - addedO2Fraction;
 
-  return (o2Fraction * pricePerCuFtO2) + (heFraction * pricePerCuFtHe) + (n2Fraction * pricePerCuFtTopOff);
+  return (addedO2Fraction * pricePerCuFtO2) + (heFraction * pricePerCuFtHe) + (airFraction * pricePerCuFtTopOff);
 };
 
 export const calculateFillCostEstimate = (
@@ -1682,15 +1692,9 @@ export const estimateGasPressureCost = (
   if (tankRatedPressure <= 0 || tankSizeCuFt <= 0 || pressurePsi <= 0) return 0;
 
   const cuFt = pressureToCuFt(pressurePsi, tankSizeCuFt, tankRatedPressure);
-  const o2Fraction = fraction(gas.o2);
-  const heFraction = fraction(gas.he);
-  const n2Fraction = Math.max(0, 1 - o2Fraction - heFraction);
 
   if (pricePerCuFtO2 > 0 || pricePerCuFtHe > 0 || pricePerCuFtTopOff > 0) {
-    const o2Cost = cuFt * o2Fraction * pricePerCuFtO2;
-    const heCost = cuFt * heFraction * pricePerCuFtHe;
-    const n2Cost = cuFt * n2Fraction * pricePerCuFtTopOff;
-    return o2Cost + heCost + n2Cost;
+    return cuFt * calculateGasUnitPrice(gas, costSettings);
   }
 
   // Fallback: use rank-based heuristic (rank * base cost)

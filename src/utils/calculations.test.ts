@@ -7,6 +7,7 @@ import {
   calculateStandardBlend,
   calculateGasCost,
   calculateFillCostEstimate,
+  estimateGasPressureCost,
   generateBlendAlternatives,
   solveNGasBlend,
   calculateEND,
@@ -1133,14 +1134,51 @@ describe("calculateFillCostEstimate", () => {
     );
 
     // Oxygen: (300/3000)*80 = 8 cuft @ $1.00
-    // Air unit price: 0.21*$1.00 + 0.79*$0.10 = $0.289
-    // Air top-off: (2700/3000)*80 = 72 cuft @ $0.289
+    // Air top-off: (2700/3000)*80 = 72 cuft @ $0.10, the top-off price as entered
     expect(result.lines).toHaveLength(2);
     expect(result.lines[0].cost).toBeCloseTo(8, 3);
     expect(result.lines[0].volumeCuFt).toBeCloseTo(8, 3);
     expect(result.lines[0].volumeLiters).toBeCloseTo(226.535, 3);
-    expect(result.lines[1].unitPrice).toBeCloseTo(0.289, 3);
-    expect(result.totalCost).toBeCloseTo(28.808, 3);
+    expect(result.lines[1].unitPrice).toBeCloseTo(0.1, 9);
+    expect(result.totalCost).toBeCloseTo(15.2, 3);
+  });
+
+  test.each([
+    // [name, O2 %, He %, $/cu ft] with O2 $1.00, He $3.50, top-off $0.10
+    ["Air", 21, 0, 0.1],
+    ["Analyzed air", 20.95, 0, 0.1],
+    ["Oxygen", 100, 0, 1],
+    ["Helium", 0, 100, 3.5],
+    // 68 N2 brings 18.076 O2 as air, so 13.924 O2 is added oxygen
+    ["EAN32", 32, 0, 0.13924 * 1 + 0.86076 * 0.1],
+    // 37 N2 brings 9.8354 O2 as air, so 8.1646 O2 is added oxygen
+    ["Trimix 18/45", 18, 45, 0.081646 * 1 + 0.45 * 3.5 + 0.468354 * 0.1],
+    // Less O2 than air would bring with its N2: nothing is added oxygen
+    ["Trimix 10/50", 10, 50, 0.5 * 3.5 + 0.5 * 0.1]
+  ])("prices %s per cubic foot", (name, o2, he, expected) => {
+    const prices = { pricePerCuFtO2: 1, pricePerCuFtHe: 3.5, pricePerCuFtTopOff: 0.1, tankSizeCuFt: 80, tankRatedPressure: 3000 };
+    const gas = { id: "bank", name, o2, he };
+    const { lines } = calculateFillCostEstimate([{ label: name, gas, pressurePsi: 3000 }], prices);
+
+    expect(lines[0].unitPrice).toBeCloseTo(expected, 5);
+    // Multi-Gas must charge the same price as Standard Blend and Top-Off.
+    expect(estimateGasPressureCost(gas, 3000, prices)).toBeCloseTo(lines[0].cost, 9);
+  });
+
+  test("a banked nitrox costs the same as blending it from oxygen and air", () => {
+    const prices = { pricePerCuFtO2: 1, pricePerCuFtHe: 3.5, pricePerCuFtTopOff: 0.1 };
+    const oxygenPsi = 3000 * (0.32 - 0.21) / 0.79;
+    const blended = calculateFillCostEstimate([
+      { label: "Oxygen", gas: oxygen, pressurePsi: oxygenPsi },
+      { label: "Air", gas: air, pressurePsi: 3000 - oxygenPsi }
+    ], prices);
+    const banked = calculateFillCostEstimate(
+      [{ label: "EAN32", gas: { id: "ean32", name: "EAN32", o2: 32, he: 0 }, pressurePsi: 3000 }],
+      prices
+    );
+
+    expect(banked.totalCost).toBeCloseTo(blended.totalCost, 9);
+    expect(banked.totalCost).toBeCloseTo(18.025, 3);
   });
 
   test("uses Top-Off result pressure for a one-line fill estimate", () => {
@@ -1179,7 +1217,7 @@ describe("calculateFillCostEstimate", () => {
     expect(estimate.lines).toHaveLength(1);
     expect(estimate.lines[0].volumeCuFt).toBeCloseTo(66.667, 3);
     expect(estimate.lines[0].volumeLiters).toBeCloseTo(1887.79, 2);
-    expect(estimate.totalCost).toBeCloseTo(19.267, 3);
+    expect(estimate.totalCost).toBeCloseTo(6.667, 3);
   });
 });
 
@@ -1436,7 +1474,7 @@ describe("solveNGasBlend bleed-down search", () => {
     expect(alternative.fillOrder[2].amount).toBeCloseTo(578.059, 2);
     expect(alternative.costBreakdown.map((line) => line.gas)).toEqual(["Bleed to 2333 psi", "Air", "Oxygen"]);
     expect(alternative.costBreakdown[0].cost).toBe(0);
-    expect(alternative.estimatedCost).toBeCloseTo(6.8178, 3);
+    expect(alternative.estimatedCost).toBeCloseTo((88.608 * 1 + 578.059 * 0.1) / 37.5, 3);
     expect(alternative.finalO2).toBeCloseTo(21, 2);
     expect(alternative.finalHe).toBeCloseTo(35, 2);
   });

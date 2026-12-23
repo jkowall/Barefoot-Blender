@@ -92,6 +92,13 @@ export type TopOffInput = {
   keptGas?: GasSelection;
 };
 
+/** The mix measured in the tank after the fill. */
+export type BlendAnalysis = {
+  o2: number;
+  /** Absent when helium was not measured. */
+  he?: number;
+};
+
 export type StandardBlendHistoryEntry = {
   id: string;
   createdAt: string;
@@ -120,6 +127,8 @@ export type StandardBlendHistoryEntry = {
     amountPsi: number;
     gasName: string;
   }[];
+  /** The one part of an entry that can change after it is made. */
+  analysis?: BlendAnalysis;
 };
 
 export type SessionState = {
@@ -130,6 +139,8 @@ export type SessionState = {
   topOff: TopOffInput;
   setStandardBlend: (value: StandardBlendInput) => void;
   addStandardBlendHistory: (value: StandardBlendHistoryEntry) => void;
+  /** Undefined removes the analysis. */
+  setStandardBlendAnalysis: (id: string, analysis: BlendAnalysis | undefined) => void;
   removeStandardBlendHistory: (id: string) => void;
   clearStandardBlendHistory: () => void;
   setMultiGas: (value: MultiGasInput) => void;
@@ -208,6 +219,10 @@ const sessionCreator = (set: SessionSetter): SessionState => ({
   addStandardBlendHistory: (value) =>
     set((state) => ({
       standardBlendHistory: [value, ...state.standardBlendHistory].slice(0, 30)
+    })),
+  setStandardBlendAnalysis: (id, analysis) =>
+    set((state) => ({
+      standardBlendHistory: state.standardBlendHistory.map((entry) => (entry.id === id ? { ...entry, analysis } : entry))
     })),
   removeStandardBlendHistory: (id) =>
     set((state) => ({

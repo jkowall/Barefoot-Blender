@@ -101,6 +101,11 @@ Pressure and temperature handling:
    V_water_L = tank_cu_ft * 28.316846592 * 14.6959488 / rated_pressure_PSI
    ```
    This uses the same gauge-pressure ratio as the ideal tank conversion (section 5): tank size is the free gas between 0 PSI gauge and rated pressure. An aluminum 80 (80 cu ft at 3000 PSI) infers 11.10 L.
+
+   Bar mode asks for the water volume and uses the inverse. Tanks are always stored and synced as cu ft and PSI, rounded to two decimals, so 12 L at 232 bar is 97.03 cu ft at 3364.88 PSI:
+   ```
+   tank_cu_ft = V_water_L * rated_pressure_PSI / (14.6959488 * 28.316846592)
+   ```
 4. Use GERG-2008 density solving to convert start and target states into total moles:
    ```
    n_total = D_mol_per_L * V_water_L
@@ -312,10 +317,14 @@ cu_ft = free_gas_liters / 28.316846592
 Fill cost uses the same tank conversion path:
 
 ```
-unit_price = O2_fraction * O2_price + He_fraction * He_price + N2_fraction * top_off_price
+added_O2_fraction = max(0, O2_fraction - N2_fraction * 21/79)
+air_fraction = O2_fraction + N2_fraction - added_O2_fraction
+unit_price = added_O2_fraction * O2_price + He_fraction * He_price + air_fraction * top_off_price
 line_cost = added_cu_ft * unit_price
 total_cost = sum(line_cost)
 ```
+
+Air costs the Top-Off Gas Price as entered, with nothing added for the oxygen in it. The air inside a banked nitrox or trimix is priced the same way: its N2 is taken to come from air, and only O2 beyond what that air brings costs the O2 price. A banked 32% therefore costs the same as blending it from oxygen and air. A mix with less O2 than its N2 would bring as air has no added O2. Multi-Gas ranks its options with the same prices.
 
 Liters are free gas liters at surface pressure. They are not metric cylinder water capacity liters.
 

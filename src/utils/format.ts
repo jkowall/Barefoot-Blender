@@ -1,6 +1,7 @@
 import type { DepthUnit, PressureUnit, TemperatureUnit } from "../state/settings";
 import type { FillCostBasis, GasSelection } from "./calculations";
 import { FREE_GAS_REFERENCE_TEMPERATURE_F, temperatureUnitLabel, toDisplayTemperature } from "./temperature";
+import { tankWaterVolumeLiters } from "./realGasBlend";
 import { toDisplayDepth, toDisplayPressure } from "./units";
 export { GAS_NAME_MAX_LENGTH, sanitizeGasName } from "./gasNames";
 
@@ -32,6 +33,12 @@ export const formatDepth = (valueFeet: number, unit: DepthUnit, decimals = 0): s
   `${clampPrecision(toDisplayDepth(valueFeet, unit), decimals)} ${unit}`;
 
 export const formatNumber = (value: number, decimals = 1): string => `${clampPrecision(value, decimals)}`;
+
+/** A tank as it is stamped: "80 cu ft @ 3000 PSI", or "12 L @ 232 BAR" with the cu ft that prices go by. */
+export const formatTank = (tankSizeCuFt: number, ratedPressurePsi: number, unit: PressureUnit): string =>
+  unit === "psi"
+    ? `${formatNumber(tankSizeCuFt, 2)} cu ft @ ${formatPressure(ratedPressurePsi, "psi")}`
+    : `${formatNumber(tankWaterVolumeLiters(tankSizeCuFt, ratedPressurePsi), 2)} L @ ${formatPressure(ratedPressurePsi, "bar")} (${formatNumber(tankSizeCuFt, 2)} cu ft)`;
 
 export const formatGasVolume = (volumeCuFt: number, volumeLiters: number): string =>
   `${formatNumber(volumeCuFt, 2)} cu ft, ${formatNumber(volumeLiters, 2)} L`;

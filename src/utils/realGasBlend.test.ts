@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { StandardBlendInput, TopOffInput } from "../state/session";
 import type { GasSelection } from "./calculations";
-import { calculateStandardBlend } from "./calculations";
+import { calculateFillCostEstimate, calculateStandardBlend } from "./calculations";
 import {
   ATM_PRESSURE_PSI,
   KPA_PER_PSI,
@@ -1574,7 +1574,8 @@ describe("GERG-2008 Standard Blend bleed-down", () => {
     expect(settledPsi).toBeCloseTo(3000, 1);
   });
 
-  test("bleeds to the same pressure as the Multi-Gas planner", () => {
+  test("bleeds to the same pressure and costs the same as the Multi-Gas planner", () => {
+    const prices = { pricePerCuFtO2: 1, pricePerCuFtHe: 3.5, pricePerCuFtTopOff: 0.1, tankSizeCuFt: 80, tankRatedPressure: 3000 };
     const input = bleedInput();
     const multiGas = calculateRealGasMultiGasBlend(
       { pressureUnit: "psi" },
@@ -1584,11 +1585,25 @@ describe("GERG-2008 Standard Blend bleed-down", () => {
         sources: [air, oxygen, { id: "helium", name: "Helium", o2: 0, he: 100 }],
         fillOrderMode: "auto"
       },
-      { pricePerCuFtO2: 1, pricePerCuFtHe: 1, pricePerCuFtTopOff: 1 }
+      prices
     );
 
     expect(multiGas.match).toBe("bleed");
     expect(Math.abs((solve(input, air).bleed?.stopPressurePsi ?? 0) - (multiGas.bleedToPsi ?? 0))).toBeLessThan(0.5);
+
+    // Same gases at the same prices, with air at the top-off price as entered.
+    const plan = solve(input, air);
+    const cuFt = (kind: "oxygen" | "topoff"): number =>
+      realGasMolesToFreeGasCuFt(plan.steps.find((step) => step.kind === kind)?.molesAdded ?? 0, plan.waterVolumeLiters ?? 0, 80, 3000);
+    const cost = calculateFillCostEstimate(
+      [
+        { label: "Oxygen", gas: oxygen, pressurePsi: 0, volumeCuFt: cuFt("oxygen") },
+        { label: "Air", gas: air, pressurePsi: 0, volumeCuFt: cuFt("topoff") }
+      ],
+      prices
+    ).totalCost;
+    expect(cost).toBeCloseTo(cuFt("oxygen") + cuFt("topoff") * 0.1, 6);
+    expect(Math.abs(cost - multiGas.alternatives[0].estimatedCost)).toBeLessThan(0.02);
   });
 
   test("gives the same plan in bar", () => {

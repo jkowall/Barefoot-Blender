@@ -8,6 +8,7 @@ import type { Env } from "./env";
 import { routeAppLinks } from "./appLinks";
 import { authEnabled, routeAuth, type Deps } from "./auth";
 import { error, json } from "./http";
+import { forgetExpiredNativeStarts } from "./native";
 import { PROVIDER_NAMES } from "./providers";
 import { routeSync, syncEnabled } from "./sync";
 
@@ -39,5 +40,9 @@ export async function handle(request: Request, bindings: Env, deps: Deps): Promi
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handle(request, env, { now: Date.now, fetch: (input, init) => fetch(input, init) });
+  },
+  /** On the schedule in wrangler.jsonc, whatever the switches say: rows can outlast a switch turned off. */
+  scheduled(_event: unknown, env: Env): Promise<void> {
+    return forgetExpiredNativeStarts(env, Date.now());
   },
 };
