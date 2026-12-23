@@ -6,7 +6,7 @@ It is a port of Barefoot Choptima's Worker. That repository's `documentation/bac
 
 ## One Account, One Database
 
-Blender, Choptima, and Planner share one Barefoot account, so they share Choptima's D1 database, `barefoot-choptima`.
+Blender, Choptima, and Planner share one Barefoot account, so they share one D1 database, `barefoot`. Its account tables come from Choptima's repository. Until December 2026 the three used `barefoot-choptima`, which held only test data, so nothing was copied from it.
 
 - Choptima's migrations own `users`, `identities`, `sessions`, and `oauth_transactions`. Never create or alter them here.
 - Migrations here may only create Blender's own tables. Their history is in `blender_migrations`, so the two repositories' migrations don't collide.
@@ -117,7 +117,7 @@ These steps are the owner's, in this order. Each changes production.
    - Add `trimix-blender.com` as an authorized domain, and check that the app name on the sign-in screen suits all three apps.
 4. **Apple,** in Choptima's developer team: create Services ID `com.trimixblender.barefootblender.web` with domain `trimix-blender.com` and return URL `https://trimix-blender.com/api/auth/apple/callback`. In another team, Apple would give the same person a different ID.
 5. **Secret:** `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
-6. **Migrations,** before the deploy that turns this on: `npx wrangler d1 migrations apply barefoot-choptima --remote`. It must list only `0001_blender_versions.sql` and `0002_blender_native_sign_ins.sql`. To have each deploy apply new ones, change the deploy command in Cloudflare to `npx wrangler d1 migrations apply barefoot-choptima --remote && npx wrangler deploy`. Its build token then needs permission to edit D1.
+6. **Migrations,** before the deploy that turns this on: `npx wrangler d1 migrations apply barefoot --remote`. It must list only `0001_blender_versions.sql` and `0002_blender_native_sign_ins.sql`. To have each deploy apply new ones, change the deploy command in Cloudflare to `npx wrangler d1 migrations apply barefoot --remote && npx wrangler deploy`. Its build token then needs permission to edit D1.
 7. **Privacy page:** read it, and set its effective date to the day it goes live.
 8. **Merge.** Then sign in on two devices, and check that a gas travels both ways and that a deletion does too.
 9. **The apps:** try both providers on real phones, update the App Store and Google Play privacy answers, and release new versions.

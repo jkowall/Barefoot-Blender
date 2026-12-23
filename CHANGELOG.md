@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **New Accounts Database**: Blender, Choptima, and Planner now keep Barefoot accounts in a new, empty database. Everyone is signed out once. Sign in again and start syncing on each device: what is saved on it is copied to the new account.
 - **Every Setting Syncs**: The name you enter, the appearance, and training mode now sync too, and apply on your other devices at once. Devices on an earlier version show a notice until they are updated. The privacy page says that a synced name is stored with your account.
 - **Settings from Other Devices Apply at Once**: A unit, limit, price, or tank changed on another device is now used here without a tap, and a notice lists what changed. Pressures and depths you entered are converted to a new unit. A blend plan calculated with the old settings goes away until you calculate again.
 
