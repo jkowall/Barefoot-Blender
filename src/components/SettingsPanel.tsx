@@ -13,6 +13,7 @@ import { useProfileStore } from "../state/profile";
 import { changeUnits } from "../state/units";
 import { formatPercentage } from "../utils/format";
 import { GAS_NAME_MAX_LENGTH, sanitizeGasName } from "../utils/gasNames";
+import MetricTankInputs from "./MetricTankInputs";
 import { NumberInput } from "./NumberInput";
 import { Notice } from "./Notice";
 
@@ -33,6 +34,8 @@ const pressureUnits: PressureUnit[] = ["psi", "bar"];
 const depthUnits: DepthUnit[] = ["ft", "m"];
 const temperatureUnits: TemperatureUnit[] = ["f", "c"];
 const gasModels: GasModel[] = ["gerg2008", "ideal"];
+
+const FACTORY_TANK = { tankSizeCuFt: 80, tankRatedPressurePsi: 3000 };
 
 type SettingsPanelProps = {
   /** Starts in the name field, for "Add your name" in the menu. */
@@ -245,20 +248,43 @@ const SettingsPanel = ({ focusName = false, onClose, onReportBug }: SettingsPane
 
               <div className="section-title">Tank Defaults</div>
               <div className="grid two">
-                <NumberInput
-                  label="Tank Size"
-                  unit="cu ft"
-                  value={settings.defaultTankSizeCuFt}
-                  onChange={(val) => setDefaultTankSizeCuFt(val === undefined ? undefined : Math.max(1, val))}
-                />
-                <NumberInput
-                  label="Tank Rated Pressure"
-                  unit="PSI"
-                  value={settings.tankRatedPressure}
-                  onChange={(val) => setTankRatedPressure(val === undefined ? undefined : Math.max(1, val))}
-                />
+                {settings.pressureUnit === "bar" ? (
+                  <MetricTankInputs
+                    volumeLabel="Tank Water Volume"
+                    pressureLabel="Tank Rated Pressure"
+                    tank={{
+                      tankSizeCuFt: settings.defaultTankSizeCuFt ?? FACTORY_TANK.tankSizeCuFt,
+                      tankRatedPressurePsi: settings.tankRatedPressure ?? FACTORY_TANK.tankRatedPressurePsi
+                    }}
+                    defaultTank={FACTORY_TANK}
+                    onChange={(tank) => {
+                      // Both in one write: sync keeps the two as one value.
+                      const { tankSizeCuFt, tankRatedPressurePsi } = { ...FACTORY_TANK, ...tank };
+                      useSettingsStore.setState({ defaultTankSizeCuFt: tankSizeCuFt, tankRatedPressure: tankRatedPressurePsi });
+                    }}
+                  />
+                ) : (
+                  <>
+                    <NumberInput
+                      label="Tank Size"
+                      unit="cu ft"
+                      value={settings.defaultTankSizeCuFt}
+                      onChange={(val) => setDefaultTankSizeCuFt(val === undefined ? undefined : Math.max(1, val))}
+                    />
+                    <NumberInput
+                      label="Tank Rated Pressure"
+                      unit="PSI"
+                      value={settings.tankRatedPressure}
+                      onChange={(val) => setTankRatedPressure(val === undefined ? undefined : Math.max(1, val))}
+                    />
+                  </>
+                )}
               </div>
-              <div className="table-note">Common tanks: AL80 (80 cu ft @ 3000 PSI), HP100 (100 cu ft @ 3442 PSI)</div>
+              <div className="table-note">
+                {settings.pressureUnit === "bar"
+                  ? "Water volume is the liters stamped on the tank. Common tanks: 12 L @ 232 BAR, 15 L @ 232 BAR, AL80 (11.1 L @ 207 BAR)"
+                  : "Common tanks: AL80 (80 cu ft @ 3000 PSI), HP100 (100 cu ft @ 3442 PSI)"}
+              </div>
             </>
           )}
 

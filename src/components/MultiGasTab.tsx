@@ -18,6 +18,7 @@ import {
   formatGasVolume,
   formatNumber,
   formatPressure,
+  formatTank,
   formatSignedPressure
 } from "../utils/format";
 import {
@@ -940,6 +941,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
 
       <AccordionItem title="Tank Context" defaultOpen={false}>
         <TankContextFields
+          pressureUnit={settings.pressureUnit}
           tankSizeCuFt={multiGas.tankSizeCuFt}
           tankRatedPressurePsi={multiGas.tankRatedPressurePsi}
           defaultTankSizeCuFt={settings.defaultTankSizeCuFt}
@@ -1156,7 +1158,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
                             </div>
                           ))}
                         </div>
-                        <div className="table-note">Tank basis: {formatNumber(tankSizeCuFt, 2)} cu ft @ {formatNumber(tankRatedPressurePsi, 0)} PSI.</div>
+                        <div className="table-note">Tank basis: {formatTank(tankSizeCuFt, tankRatedPressurePsi, settings.pressureUnit)}.</div>
                         <div className="table-note">{formatFillCostBasis("gerg2008", settings.temperatureUnit)}</div>
                       </div>
                       {trainingPanel}
@@ -1249,7 +1251,7 @@ const MultiGasTab = ({ settings, topOffOptions, trainingModeEnabled }: Props): J
                             </div>
                           ))}
                         </div>
-                        <div className="table-note">Tank basis: {formatNumber(tankSizeCuFt, 2)} cu ft @ {formatNumber(tankRatedPressurePsi, 0)} PSI.</div>
+                        <div className="table-note">Tank basis: {formatTank(tankSizeCuFt, tankRatedPressurePsi, settings.pressureUnit)}.</div>
                         {planModel === "idealFallback" && (
                           <div className="table-note">{formatFillCostBasis("idealFallback", settings.temperatureUnit)}</div>
                         )}

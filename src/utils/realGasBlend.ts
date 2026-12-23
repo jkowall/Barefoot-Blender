@@ -150,6 +150,10 @@ export const tankWaterVolumeLiters = (tankSizeCuFt: number, tankRatedPressurePsi
   return Number.isFinite(waterVolumeLiters) ? waterVolumeLiters : 0;
 };
 
+/** The inverse of tankWaterVolumeLiters: 12 L at 232 bar (3364.88 PSI) is a 97.03 cu ft tank. */
+export const cuFtForWaterVolume = (waterVolumeLiters: number, tankRatedPressurePsi: number): number =>
+  waterVolumeLiters * tankRatedPressurePsi / (ATM_PRESSURE_PSI * CUFT_TO_LITERS);
+
 /**
  * Convert solved gas moles to free-gas cu ft at 1 atm and 70 F.
  * Moles scale linearly with cylinder volume while stop pressures do not, so moles solved for one
