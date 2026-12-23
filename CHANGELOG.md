@@ -6,6 +6,17 @@
 
 - **Air Price**: Fill costs now charge air at the Top-Off Gas Price you enter. Before, the oxygen in air was charged at the pure O2 price, so $0.10 per cu ft became $0.29. The air inside banked nitrox and trimix is priced the same way, so a banked 32% costs the same as blending it from oxygen and air. This applies to Standard Blend, Top-Off, and Multi-Gas, whose cost ranking can change. Saved blends keep the cost they were saved with.
 
+## [1.4.0] - 2026-12-22
+
+### Added
+
+- **Account and Sync (iOS and Android)**: The apps now have the same optional account and sync as the website. Sign-in opens in the phone's browser and comes back to the app. The sign-in is kept in the phone's encrypted storage and stays on that phone.
+
+### Changed
+
+- **Deleting an Account**: After deleting an account that used Apple, the message says how to remove the sign-in from your Apple Account too.
+- **Dialogs and the iPhone Keyboard**: Keeping dialogs above the keyboard now comes from the shared design package.
+
 ## [1.3.0] - 2026-12-22
 
 The website gets this version first. The iOS and Android apps follow in their next store release.

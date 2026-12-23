@@ -82,7 +82,7 @@ npm run test:watch # Run Vitest in watch mode
 npm run verify:calc # Run calculation regression vectors
 npm run check     # Run lint, typecheck, tests, and build
 npm run check:deploy # Validate the Worker and its bindings without deploying (needs dist/)
-npm run build:native # Production build for the native apps, without accounts until ACCOUNTS_IN_NATIVE_BUILDS is on
+npm run build:native # Production build for the native apps
 npm run build:mobile # Build web assets and sync Capacitor iOS/Android
 npm run build:mobile:debug # Build native debug bundle with subscription bypass
 npm run debug:ios # Build native debug bundle and open Xcode project

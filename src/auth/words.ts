@@ -78,6 +78,9 @@ export const ACTION_MESSAGES = {
   sessionEnded: "The session is ended.",
   unlinked: (provider: string) => `${provider} is unlinked. Whoever signed in with it before stays signed in until that session ends. You can end it in the list.`,
   deleted: "The account is deleted. What is on this device stays.",
+  /** The server never held a token of Apple's to revoke, so Apple has the person remove it (TN3194). */
+  deletedWithApple:
+    "The account is deleted. What is on this device stays. Your Apple Account still lists this sign-in. To remove it, go to account.apple.com, choose Sign-In and Security, then Sign in with Apple.",
 } as const;
 
 /**
