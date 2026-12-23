@@ -1,0 +1,29 @@
+diff --git a/node_modules/capacitor-secure-storage-plugin/android/src/main/java/com/whitestein/securestorage/PasswordStorageHelper.java b/node_modules/capacitor-secure-storage-plugin/android/src/main/java/com/whitestein/securestorage/PasswordStorageHelper.java
+index 1aea2f3..344a15e 100755
+--- a/node_modules/capacitor-secure-storage-plugin/android/src/main/java/com/whitestein/securestorage/PasswordStorageHelper.java
++++ b/node_modules/capacitor-secure-storage-plugin/android/src/main/java/com/whitestein/securestorage/PasswordStorageHelper.java
+@@ -62,10 +62,7 @@ public class PasswordStorageHelper {
+             Log.e(LOG_TAG, "PasswordStorage initialisation error:" + ex.getMessage(), ex);
+         }
+ 
+-        if (!isInitialized && passwordStorage instanceof PasswordStorageHelper_SDK18) {
+-            passwordStorage = new PasswordStorageHelper_SDK16();
+-            passwordStorage.init(context);
+-        }
++        // Barefoot Blender: no fallback to the unencrypted store. Without a key, nothing is stored.
+     }
+ 
+     public void setData(String key, byte[] data) {
+diff --git a/node_modules/capacitor-secure-storage-plugin/ios/Sources/SecureStoragePlugin/Keychain.swift b/node_modules/capacitor-secure-storage-plugin/ios/Sources/SecureStoragePlugin/Keychain.swift
+index b72e6a0..812f855 100644
+--- a/node_modules/capacitor-secure-storage-plugin/ios/Sources/SecureStoragePlugin/Keychain.swift
++++ b/node_modules/capacitor-secure-storage-plugin/ios/Sources/SecureStoragePlugin/Keychain.swift
+@@ -25,7 +25,7 @@ struct Keychain {
+     func set(_ value: String, forKey key: String) throws {
+         let attributes: [String: Any] = [
+             kSecValueData as String: Data(value.utf8),
+-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
++            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+         ]
+         let query = itemQuery(forKey: key)
+ 

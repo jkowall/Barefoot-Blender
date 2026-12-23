@@ -196,8 +196,22 @@ jarsigner -verify -verbose -certs app/build/outputs/bundle/release/app-release.a
 - Terms URL: `https://trimix-blender.com/terms/`.
 - Safety copy: users must analyze final gas with calibrated oxygen and helium analyzers.
 - Educational feature copy: mention Training Mode as an optional explanation layer that shows classroom-style hand math, including pressure-percent worksheets and Pearson-square style checks where applicable.
-- Privacy disclosures: local settings/history, purchase/subscription data through Apple/Google/RevenueCat, no ads, no health data collection. Before a release with `ACCOUNTS_IN_NATIVE_BUILDS` on, also disclose the account (user ID) and synced settings, gases, and blend history, and remove "The installed mobile apps have no accounts yet" from the privacy page.
+- Privacy disclosures: local settings/history, purchase/subscription data through Apple/Google/RevenueCat, no ads, no health data collection. From 1.4.0 also the account and sync, see Store Privacy Answers.
 - Website analytics: `https://trimix-blender.com` uses Cloudflare Web Analytics (cookieless, aggregate page views). Cloudflare injects the beacon into HTML served from its edge, so the bundled native apps never load it, and the App Store App Privacy and Google Play Data safety answers do not need an analytics entry for it. Revisit those answers if analytics is ever added inside the native apps.
+
+## Store Privacy Answers
+
+What 1.4.0 adds, because the apps now have the optional account and sync. The answers for subscriptions stay as they are.
+
+- **App Store, App Privacy:** both are linked to the user, used only for App Functionality, and not used for tracking.
+  - Identifiers, User ID: the account's random ID and the ID Google or Apple gives for the person.
+  - User Content, Other User Content: synced settings, custom gases, and blend history.
+- **Google Play, Data safety:** both are collected, not shared, and optional.
+  - Personal info, User IDs: for app functionality and account management.
+  - App activity, Other user-generated content: for app functionality.
+  - Data is encrypted in transit, and people can ask for it to be deleted.
+- **Google Play, account deletion:** the app has accounts, and the web address for deleting one is `https://trimix-blender.com/support/#delete-account`.
+- **App Store, review notes:** sign-in is optional, nothing in the app needs it, and the account is deleted in the app from the menu, under Account.
 
 ## Validation
 

@@ -23,7 +23,7 @@ Blender, Choptima, and Planner share one Barefoot account, so they share Choptim
 
 `SYNC_ENABLED` does the same for sync, and only counts while accounts are on.
 
-Native builds (`npm run build:native`, which every mobile script uses) also need `ACCOUNTS_IN_NATIVE_BUILDS` in `vite.config.ts`. It is off, because the stores' privacy answers must be updated before a release with accounts.
+Native builds (`npm run build:native`, which every mobile script uses) also need `ACCOUNTS_IN_NATIVE_BUILDS` in `vite.config.ts`. It is on. The stores' privacy answers must be updated before the first release with accounts ("Store Privacy Answers" in `docs/mobile-release.md`).
 
 ## Layout
 
@@ -66,7 +66,7 @@ The provider's page opens in the phone's browser, not inside the app.
 - The token goes in an `Authorization` header. A request with that header never uses the cookie, and needs no `Origin` check because a browser never adds it by itself.
 - The token and the secret are in the iOS Keychain, or on Android encrypted with a Keystore key, through `capacitor-secure-storage-plugin`. One volunteer maintains it, so its version is pinned exactly: read its code again before updating it.
   - On Android it reports a failed write as done, so the app reads each value back.
-  - On Android it falls back to unencrypted storage, still private to the app, if the Keystore can't start. The app can't tell.
+  - `patches/` removes its fallback to unencrypted storage on Android, and keeps the token on the one iPhone.
   - The iOS Keychain outlives the app. A fresh install notices that it has never run and forgets the token and secret.
   - Ending the session from any device makes a token useless.
 - Provider names come from the server, because `scripts/verify-ios-store-copy.mjs` keeps "Google" out of the iOS build.
@@ -84,12 +84,12 @@ Any app can start a sign-in with a secret of its own, and the person would see t
 
 ### Before the Apps
 
-The server refuses sign-in from the apps until `NATIVE_AUTH_ENABLED` is `"true"`, whatever `AUTH_ENABLED` says. These come first:
+`NATIVE_AUTH_ENABLED` switches sign-in from the apps, and also needs `AUTH_ENABLED`. It is on, for the test builds. Before a store release:
 
 1. **The return address (needed).** Set up on 2026-12-22: Associated Domains is on for the App ID at Apple, `ANDROID_SIGNERS` holds Google Play's app signing key, and `link.trimix-blender.com` is a custom domain of this Worker. Keep that domain out of `wrangler.jsonc`: a list of routes there could replace the website's own. What's left:
    - After the deploy, open both files under `/.well-known/`. Then install a store-signed build on real phones and sign in. A build signed with another key, such as a debug build, doesn't open from the link on Android.
-2. **Storage.** On Android the plugin can fall back to unencrypted storage. On iOS an encrypted backup can carry the token to another device. Decide whether to patch or replace the plugin.
-3. **Apple token revocation** when an account is deleted.
+2. **Storage: done.** `patches/` changes the storage plugin in two places, applied by `npm ci`. On Android it no longer falls back to unencrypted storage, so without a key the sign-in fails. On iOS the token never leaves the phone, also not in an encrypted backup. `src/auth/storagePatch.test.ts` fails when the patch is missing. When the plugin is updated, make the patch again.
+3. **Apple sign-in on deletion: done.** The server never exchanges Apple's code, so it holds no token to revoke. For that case [TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple) asks the app to delete the account and send the person to their Apple Account. The message after a deletion does.
 
 ## Rules to Keep
 
@@ -116,7 +116,7 @@ These steps are the owner's, in this order. Each changes production.
 6. **Migrations,** before the deploy that turns this on: `npx wrangler d1 migrations apply barefoot-choptima --remote`. It must list only `0001_blender_versions.sql` and `0002_blender_native_sign_ins.sql`. To have each deploy apply new ones, change the deploy command in Cloudflare to `npx wrangler d1 migrations apply barefoot-choptima --remote && npx wrangler deploy`. Its build token then needs permission to edit D1.
 7. **Privacy page:** read it, and set its effective date to the day it goes live.
 8. **Merge.** Then sign in on two devices, and check that a gas travels both ways and that a deletion does too.
-9. **The apps, later:** finish Before the Apps, set `NATIVE_AUTH_ENABLED` to `"true"`, update the App Store and Google Play privacy answers and the privacy page, set `ACCOUNTS_IN_NATIVE_BUILDS` to `true`, try both providers on real phones, and release new versions.
+9. **The apps:** try both providers on real phones, update the App Store and Google Play privacy answers, and release new versions.
 
 To turn sync off again, set `SYNC_ENABLED` to `"false"` and deploy. Nothing on a device or the server is deleted. `AUTH_ENABLED` does the same for both.
 
@@ -131,6 +131,5 @@ For the whole flow, put `APP_ORIGIN=http://localhost:8787`, `LINK_ORIGIN=http://
 ## Open Items
 
 - `www.trimix-blender.com` serves the app too, without a redirect, and accounts don't answer there. A redirect would send people away from what that address has stored in their browser, so decide what they should see before turning accounts on.
-- Apple token revocation when an account is deleted. Settle this before an App Store release with accounts.
 - Sessions carry no app name, because Choptima's table has no column for it. So a session from one app works in all three, and the list can't say which app each is from. This needs a migration in Choptima.
 - Deleting the account needs only a session, not a fresh sign-in, as in Choptima. A stolen session could delete it.
