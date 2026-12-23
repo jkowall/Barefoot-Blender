@@ -784,10 +784,6 @@
   gap: var(--bf-space-4);
 }
 
-.bug-report-form textarea[readonly] {
-  font-size: var(--bf-text-sm);
-}
-
 .error-boundary {
   display: grid;
   max-width: 800px;
