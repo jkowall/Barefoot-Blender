@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [1.6.0] - 2026-12-23
+
 ### Changed
 
 - **New Accounts Database**: Blender, Choptima, and Planner now keep Barefoot accounts in a new, empty database. Everyone is signed out once. Sign in again and start syncing on each device: what is saved on it is copied to the new account.

@@ -206,12 +206,12 @@ What 1.4.0 and later add, because the apps now have the optional account and syn
 - **App Store, App Privacy:** all are linked to the user, used only for App Functionality, and not used for tracking.
   - Identifiers, User ID: the account's random ID and the ID Google or Apple gives for the person.
   - Contact Info, Name: the optional name in Settings, when the person syncs.
-  - From the version after 1.5.0: Contact Info, Email Address, from the sign-in. Its purposes are App Functionality and Developer's Advertising or Marketing, because Apple counts news by email as the second.
+  - From 1.6.0: Contact Info, Email Address, from the sign-in. Its purposes are App Functionality and Developer's Advertising or Marketing, because Apple counts news by email as the second.
   - User Content, Other User Content: synced settings, custom gases, and blend history.
 - **Google Play, Data safety:** all are collected, not shared, and optional.
   - Personal info, User IDs: for app functionality and account management.
   - Personal info, Name: for app functionality.
-  - From the version after 1.5.0: Personal info, Email address, for account management and developer communications.
+  - From 1.6.0: Personal info, Email address, for account management and developer communications.
   - App activity, Other user-generated content: for app functionality.
   - Data is encrypted in transit, and people can ask for it to be deleted.
 - **Google Play, account deletion:** the app has accounts, and the web address for deleting one is `https://trimix-blender.com/support/#delete-account`.
