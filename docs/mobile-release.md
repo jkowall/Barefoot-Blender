@@ -201,7 +201,7 @@ jarsigner -verify -verbose -certs app/build/outputs/bundle/release/app-release.a
 
 ## Store Privacy Answers
 
-What 1.4.0 adds, because the apps now have the optional account and sync. The answers for subscriptions stay as they are.
+What 1.4.0 and later add, because the apps now have the optional account and sync. The answers for subscriptions stay as they are.
 
 - **App Store, App Privacy:** both are linked to the user, used only for App Functionality, and not used for tracking.
   - Identifiers, User ID: the account's random ID and the ID Google or Apple gives for the person.

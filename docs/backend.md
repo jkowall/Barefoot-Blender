@@ -45,15 +45,17 @@ Native builds (`npm run build:native`, which every mobile script uses) also need
 | Method and path | What it does |
 | --- | --- |
 | `GET /api/health` | `{ ok, accounts, sync, names }`. `names` is what to call each provider |
-| `GET /api/auth/{google,apple}/start` | Goes to the provider. `?link=1&session=<id>` links instead |
+| `GET /api/auth/{google,apple}/start` | Goes to the provider. `?link=1&session=<id>` links instead, and `?confirm=1&session=<id>` signs in again to the same account only |
 | `GET /api/auth/google/callback`, `POST /api/auth/apple/callback` | The provider returns here, then to `/?account=<outcome>` |
 | `POST /api/auth/native` | An app swaps its code and secret for a session token |
-| `GET /api/auth/session` | Whether this browser is signed in, and with which providers |
+| `GET /api/auth/session` | Whether this browser is signed in, with which providers, and whether the sign-in is recent (`confirmed`) |
 | `POST /api/auth/signout` | Ends this session |
 | `GET /api/account/sessions`, `DELETE /api/account/sessions/:id` | Lists sessions, ends one |
 | `DELETE /api/account/identities/:provider` | Unlinks a provider, never the last one |
 | `POST /api/sync` | Sends and pulls records ([sync.md](sync.md)) |
 | `DELETE /api/account` | Deletes the account for all three apps |
+
+**A recent sign-in.** Linking a provider and deleting the account need a sign-in from the last 10 minutes (`FRESH_SIGN_IN_MS` in `worker/sessions.ts`). Without one they end as `confirm-first` and change nothing. Signing in again replaces the session with a new one, and only a provider linked to the same account can do it (`confirm-other` otherwise). A browser still signed in to the provider may ask for no password.
 
 ## Sign-In in the iOS and Android Apps
 
@@ -134,4 +136,3 @@ For the whole flow, put `APP_ORIGIN=http://localhost:8787`, `LINK_ORIGIN=http://
 
 - `www.trimix-blender.com` serves the app too, without a redirect, and accounts don't answer there. A redirect would send people away from what that address has stored in their browser, so decide what they should see before turning accounts on.
 - The session list doesn't say which app a session is from, although each names its app now (`app` in Choptima's table). A session works only in its own app. One from before 2026-12-23 names none, and belongs to the app it is next used in.
-- Deleting the account needs only a session, not a fresh sign-in, as in Choptima. A stolen session could delete it.
