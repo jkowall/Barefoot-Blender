@@ -70,8 +70,8 @@ describe("the stored records", () => {
 });
 
 describe("one sync", () => {
-  const run = (store: RecordStore, call: SyncCall, begin = true) =>
-    runSync({ store, call, accountId: "me", begin, now: () => NOW, newId: () => "pairing" });
+  const run = (store: RecordStore, call: SyncCall, begin: "signed-in" | "asked" | null = "asked") =>
+    runSync({ store, call, accountId: "me", begin: begin ?? undefined, now: () => NOW, newId: () => "pairing" });
 
   test("sends again after a lost answer, and then once more for nothing", async () => {
     const store = open();
@@ -115,9 +115,24 @@ describe("one sync", () => {
     const store = open();
     store.update((set) => pair(change(set, [gas("one")], NOW), "someone-else", "earlier"));
     const call = vi.fn<SyncCall>(async (batch) => ({ kind: "page", page: page(batch.changes.length) }));
-    expect(await run(store, call, false)).toBe("other-account");
+    expect(await run(store, call, null)).toBe("other-account");
+    expect(await run(store, call, "signed-in")).toBe("other-account");
     expect(call).not.toHaveBeenCalled();
     expect(await run(store, call)).toBe("done");
+    expect(call.mock.calls[0][0]).toMatchObject({ accountId: "me", cursor: 0, changes: [{ id: "one" }] });
+  });
+
+  test("asks nothing at a sign-in when the other account was in the database that is gone", async () => {
+    const store = open();
+    const last = (syncedAt: number): void =>
+      store.update((set) => ({ ...set, pairing: { ...pair(set, "in-the-old-one", "earlier").pairing!, syncedAt } }));
+    store.update((set) => change(set, [gas("one")], NOW));
+    const call = vi.fn<SyncCall>(async (batch) => ({ kind: "page", page: page(batch.changes.length) }));
+    last(Date.UTC(2026, 11, 23, 4));
+    expect(await run(store, call, "signed-in")).toBe("other-account");
+    last(Date.UTC(2026, 11, 23, 3));
+    expect(await run(store, call, null)).toBe("other-account");
+    expect(await run(store, call, "signed-in")).toBe("done");
     expect(call.mock.calls[0][0]).toMatchObject({ accountId: "me", cursor: 0, changes: [{ id: "one" }] });
   });
 
@@ -241,7 +256,7 @@ describe("when it syncs", () => {
     return () => vi.useRealTimers();
   });
 
-  test("makes no request before the person starts it", async () => {
+  test("makes no request before a sign-in", async () => {
     const session = vi.fn();
     const sync = service(open(), vi.fn(), session);
     sync.returned();
@@ -249,6 +264,32 @@ describe("when it syncs", () => {
     await sync.now();
     await vi.advanceTimersByTimeAsync(3_600_000);
     expect(session).not.toHaveBeenCalled();
+  });
+
+  test("starts at a sign-in, and tries that again by itself after it failed", async () => {
+    const store = open();
+    store.update((set) => change(set, [gas("one")], NOW));
+    let online = false;
+    const session = async () => (online ? signedIn : { ok: false, failure: "offline" });
+    const call = vi.fn<SyncCall>(async (batch) => ({ kind: "page", page: page(batch.changes.length) }));
+    const sync = service(store, call, session);
+    await sync.signedIn();
+    expect([sync.last()?.outcome, store.get().pairing]).toEqual(["offline", undefined]);
+    online = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect([sync.last()?.outcome, store.get().pairing?.accountId, waitingCount(store.get())]).toEqual(["done", "me", 0]);
+  });
+
+  test("waits for the answer when the sign-in is to another account than the last", async () => {
+    const store = open();
+    store.update((set) => pair(change(set, [gas("one")], NOW), "someone-else", "earlier"));
+    const call = vi.fn<SyncCall>(async (batch) => ({ kind: "page", page: page(batch.changes.length) }));
+    const sync = service(store, call);
+    await sync.signedIn();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect([sync.last()?.outcome, call.mock.calls.length]).toEqual(["other-account", 0]);
+    await sync.begin("me");
+    expect([sync.last()?.outcome, store.get().pairing?.accountId]).toEqual(["done", "me"]);
   });
 
   test("sends a change a few seconds later, and tries again by itself after being offline", async () => {

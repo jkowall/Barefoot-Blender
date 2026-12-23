@@ -2,8 +2,11 @@
 
 ## Unreleased
 
+## [1.6.2] - 2026-12-23
+
 ### Changed
 
+- **Sync Starts When You Sign In**: There is no "Start syncing this device" step any more. The sign-in screen says what is copied, and signing in combines what is on the device with what is in your account. Blender asks first only if the device last synced with another account. Signing out stops syncing. A device that was already signed in but not syncing still has the button under Account.
 - **Storage Limit for Sync**: An account can keep 5 MB of synced data from Blender, which is thousands of blends and settings changes. If it is ever full, Account says so, changes wait on the device, and deleting blends makes room.
 
 ## [1.6.1] - 2026-12-23

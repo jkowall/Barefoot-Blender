@@ -363,6 +363,16 @@ export const pair = (set: RecordSet, accountId: string, id: string): RecordSet =
   pairing: { id, accountId, rev: (set.pairing?.rev ?? 0) + 1, cursor: 0 }
 });
 
+/**
+ * When Blender's server moved to the new database (docs/backend.md), which began with no accounts. One
+ * that this device last synced with before then no longer exists.
+ */
+const NEW_DATABASE_AT = Date.UTC(2026, 11, 23, 3, 57);
+
+/** Whether a sign-in may pair this device without a question: it holds nothing of an account there still is. */
+export const isFree = ({ pairing }: RecordSet): boolean =>
+  pairing === undefined || (pairing.syncedAt !== undefined && pairing.syncedAt < NEW_DATABASE_AT);
+
 const isWaiting = ({ pairing }: RecordSet, key: string, { state, sent, unsent, typing, here }: SyncRecord): boolean =>
   pairing !== undefined && sent !== sentMark(key, pairing.id) && !unsent && typing === undefined && !here && state !== "dropped" && state !== "hidden";
 

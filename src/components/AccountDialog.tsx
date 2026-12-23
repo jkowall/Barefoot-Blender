@@ -165,7 +165,8 @@ type AccountDialogProps = { onClose: () => void };
 
 /**
  * Sign-in and the account. It reads the account when it opens and after every action. Sign-in is a
- * full-page navigation to the server, or in the iOS and Android apps a page in the phone's browser. Only starting to sync, in SyncPanel, changes what this device stores.
+ * full-page navigation to the server, or in the iOS and Android apps a page in the phone's browser.
+ * Coming back signed in starts syncing.
  */
 const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
   const titleId = useId();
@@ -203,7 +204,8 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
     clearAccountOutcome();
     void refresh();
     // In the iOS and Android apps a sign-in comes back without a reload.
-    if (__SYNC__ && cameBackWith !== undefined) useSyncStore.getState().now();
+    if (__SYNC__ && cameBackWith === "signed-in") useSyncStore.getState().signedIn();
+    else if (__SYNC__ && cameBackWith !== undefined) useSyncStore.getState().now();
     // Back from a provider's page can restore this page from the browser's cache as it was left, with the
     // buttons held. What it shows may be long out of date, so it is read again.
     const restored = (event: PageTransitionEvent): void => {
@@ -317,8 +319,15 @@ const AccountDialog = ({ onClose }: AccountDialogProps): JSX.Element => {
             {view.kind === "signed-out" && (
               <>
                 <p>{ACCOUNT.intro}</p>
-                <p>{view.sync || isPaired ? `${SYNC.accountHolds} ${SYNC.signInNote}` : ACCOUNT.recordsStay}</p>
-                {isPaired && <p>{OUTCOMES["signed-out"]}</p>}
+                {view.sync || isPaired ? (
+                  <>
+                    <p>{SYNC.signInStarts}</p>
+                    <p>{SYNC.offerDeletes}</p>
+                  </>
+                ) : (
+                  <p>{ACCOUNT.recordsStay}</p>
+                )}
+                {isPaired && <p>{`${OUTCOMES["signed-out"]} ${SYNC.signInOther}`}</p>}
                 <Toggle
                   checked={emailChoice.wanted}
                   description={EMAIL.description}

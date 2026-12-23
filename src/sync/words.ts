@@ -6,12 +6,15 @@ import type { SyncView } from "./status";
 const PLACE = isNativeApp() ? "app" : "browser";
 const changes = (count: number): string => (count === 1 ? "1 change" : `${count} changes`);
 
+const COPIES =
+  "All your settings, the name you entered, custom gases, and blend history are copied to your account on the server, and the account's come to this device. Your name, appearance, and units are then the same in every Barefoot app that syncs. The numbers in each tab stay on this device.";
+
 export const SYNC = {
   title: "Sync",
-  signInNote: "Signing in by itself copies nothing. Once signed in, you choose whether to sync this device.",
-  accountHolds: "Once you start syncing, the account also holds copies of your settings, the name you entered, your gases, and your blend history.",
-  offer:
-    "Syncing copies all your settings, the name you entered, custom gases, and blend history to your account on the server, and brings the account's to this device. Your name, appearance, and units are then the same in every Barefoot app that syncs. The numbers in each tab stay on this device.",
+  signInStarts: `Signing in starts syncing this device. ${COPIES}`,
+  signInOther: "If this device last synced with another account, nothing is copied until you choose.",
+  /** For someone who signed in before signing in started it, or whose sign-in could not. */
+  offer: `This device is signed in but not syncing. Nothing is copied until you start. ${COPIES}`,
   offerDeletes:
     "Sync is not a backup. A gas or a blend deleted on one device is deleted on every device that syncs, and on the server. The history shows the 30 newest blends from all your devices.",
   start: "Start syncing this device",

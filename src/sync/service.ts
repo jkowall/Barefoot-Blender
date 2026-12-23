@@ -1,6 +1,6 @@
 /**
- * When this tab syncs. Nothing starts until the person has started syncing on this device: until then
- * no request is made. From then on it syncs when the app opens, a second after a change, when the app
+ * When this tab syncs. Signing in starts it (Jonah, 2026-12-23), and until then no request is made. A
+ * device that last synced with another account waits for the person's answer. From then on it syncs when the app opens, a second after a change, when the app
  * comes back into view or online, every minute while in view, and when asked. One tab at a time. Nobody
  * should have to press "Sync now" (Jonah, 2026-12-23).
  */
@@ -30,7 +30,9 @@ export type ServiceOptions = {
 export type SyncService = {
   /** The person chose to sync this device with this account. */
   begin: (accountId: string) => Promise<void>;
-  /** The person asked, or signed in or out. */
+  /** The person just signed in: starts syncing, unless this device last synced with another account. */
+  signedIn: () => Promise<void>;
+  /** The person asked, signed out, or changed the account. */
   now: () => Promise<void>;
   /** Something changed here. */
   changed: () => void;
@@ -54,12 +56,15 @@ export const FRESH_MS = 2_000;
 /** Endings that a timer would only meet again. */
 const WAITS_FOR_PERSON: readonly SyncOutcome[] = ["signed-out", "off", "other-account"];
 
+/** What may pair this device: a sign-in, with whichever account it was, or the person's answer about one. */
+type Start = { accountId?: string };
+
 export const createSyncService = ({ store, call, session, exclusive, onStatus, mayRun, isEditing }: ServiceOptions): SyncService => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let dueAt = Number.POSITIVE_INFINITY;
   let current: Promise<void> | undefined;
-  /** The account the person chose, until this device is paired with it: a retry starts that again. */
-  let chosen: string | undefined;
+  /** Kept until this device is paired: a retry starts that again. */
+  let start: Start | undefined;
   let failures = 0;
   let finishedAt = Number.NEGATIVE_INFINITY;
   let status: SyncStatus = { running: false };
@@ -79,12 +84,12 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
     }, ms);
   };
 
-  const outcomeFor = async (accountId: string | undefined, asked: boolean): Promise<SyncOutcome | "busy" | "paused"> => {
+  const outcomeFor = async (starting: Start | undefined, asked: boolean): Promise<SyncOutcome | "busy" | "paused"> => {
     const paired = store.get().pairing?.accountId;
     // The call names its account and the server checks it, so a sync that follows a finished one needs no
     // other request. Whatever it meets instead is asked about the next time.
     if (!asked && paired !== undefined && status.outcome === "done") {
-      return exclusive(() => runSync({ store, call, accountId: paired, begin: false, isEditing }), false);
+      return exclusive(() => runSync({ store, call, accountId: paired, isEditing }), false);
     }
     const signedIn = await session();
     if (!signedIn.ok) {
@@ -94,18 +99,20 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
     }
     if (!signedIn.value.signedIn) return "signed-out";
     // What the person agreed to was said of one account. Another tab may have signed in to another since.
-    if (accountId !== undefined && accountId !== signedIn.value.accountId) return "account-changed";
-    const account = signedIn.value.accountId;
-    return exclusive(() => runSync({ store, call, accountId: account, begin: accountId !== undefined, isEditing }), asked);
+    const { accountId } = signedIn.value;
+    if (starting?.accountId !== undefined && starting.accountId !== accountId) return "account-changed";
+    const begin = starting && (starting.accountId === undefined ? "signed-in" : "asked");
+    return exclusive(() => runSync({ store, call, accountId, begin, isEditing }), asked);
   };
 
   const sync = async (asked: boolean): Promise<void> => {
-    const accountId = chosen;
-    if (accountId === undefined && store.get().pairing === undefined) return;
+    const starting = start;
+    const pairingId = store.get().pairing?.id;
+    if (starting === undefined && pairingId === undefined) return;
     const before = status;
     // Looking for changes is not worth a word on the screen, unless the person asked or something goes.
     if (asked || waitingCount(store.get()) > 0) report({ ...before, running: true });
-    const outcome = await outcomeFor(accountId, asked).catch((): SyncOutcome => "server");
+    const outcome = await outcomeFor(starting, asked).catch((): SyncOutcome => "server");
     if (outcome === "busy") {
       // The other tab sends what waits here too, unless it had passed that point.
       report({ ...before, running: false });
@@ -119,7 +126,8 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
       plan(AFTER_CHANGE_MS);
       return;
     }
-    if (outcome === "account-changed" || WAITS_FOR_PERSON.includes(outcome) || store.get().pairing?.accountId === accountId) chosen = undefined;
+    const isSettled = outcome === "done" || outcome === "full" || outcome === "account-changed" || WAITS_FOR_PERSON.includes(outcome);
+    if (isSettled || store.get().pairing?.id !== pairingId) start = undefined;
     report({ running: false, outcome });
     if (outcome === "done") {
       failures = 0;
@@ -138,14 +146,14 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
     }
   };
 
-  const attempt = async (accountId?: string, asked = false): Promise<void> => {
+  const attempt = async (starting?: Start, asked = false): Promise<void> => {
     while (current !== undefined) {
       await current;
       // The one that ran did what this one would, unless the person asked.
       if (!asked) return;
     }
     clearTimeout(timer);
-    if (accountId !== undefined) chosen = accountId;
+    if (starting !== undefined) start = starting;
     current = sync(asked).finally(() => {
       current = undefined;
     });
@@ -153,7 +161,8 @@ export const createSyncService = ({ store, call, session, exclusive, onStatus, m
   };
 
   return {
-    begin: (accountId) => attempt(accountId, true),
+    begin: (accountId) => attempt({ accountId }, true),
+    signedIn: () => attempt({}, true),
     now: () => attempt(undefined, true),
     changed() {
       // After a failure the planned retry sends this too, and some endings wait for the person.

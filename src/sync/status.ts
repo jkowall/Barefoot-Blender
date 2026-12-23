@@ -4,7 +4,7 @@ import type { HeldReason, UnsentReason } from "./records";
 import type { SyncOutcome } from "./run";
 
 export type SyncView = {
-  /** Undefined until the person starts syncing this device. */
+  /** Undefined until this device syncs. */
   accountId?: string;
   syncedAt?: number;
   running: boolean;
@@ -22,6 +22,7 @@ export type SyncView = {
 
 type SyncActions = {
   begin: (accountId: string) => void;
+  signedIn: () => void;
   now: () => void;
   settingsSeen: () => void;
   keepAppearanceHere: (here: boolean) => void;
@@ -40,6 +41,7 @@ export const useSyncStore = create<SyncView & SyncActions>()(() => ({
   changedElsewhere: [],
   isAppearanceHere: false,
   begin: nothing,
+  signedIn: nothing,
   now: nothing,
   settingsSeen: nothing,
   keepAppearanceHere: nothing,

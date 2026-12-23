@@ -230,6 +230,7 @@ export const startSync = (): void => {
 
   useSyncStore.setState({
     begin: (accountId) => void service.begin(accountId),
+    signedIn: () => void service.signedIn(),
     now: () => void service.now(),
     settingsSeen: () => records.update(settingsSeen),
     keepAppearanceHere: (here) => {
