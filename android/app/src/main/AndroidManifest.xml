@@ -19,12 +19,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- The way back from a sign-in in the browser (src/auth/native.ts). -->
-            <intent-filter>
+            <!-- The way back from a sign-in in the browser (src/auth/native.ts). Android checks that the address names this app. -->
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.trimixblender.barefootblender" android:host="account" />
+                <data android:scheme="https" android:host="link.trimix-blender.com" android:path="/return" />
             </intent-filter>
         </activity>
 

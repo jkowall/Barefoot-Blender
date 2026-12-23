@@ -40,6 +40,12 @@ export interface Env {
 
   /** The app's own origin, such as https://trimix-blender.com. Redirect URIs derive from it. */
   readonly APP_ORIGIN: string;
+  /** The host whose links open the iOS and Android apps (appLinks.ts), such as https://link.trimix-blender.com. */
+  readonly LINK_ORIGIN: string;
+  /** The iOS app: Apple team ID, a dot, and the bundle ID. */
+  readonly APPLE_APP_ID?: string;
+  /** SHA-256 fingerprints of the certificates that sign the Android app, separated by commas. */
+  readonly ANDROID_SIGNERS?: string;
   /** "true" turns sign-in on. Anything else leaves every account endpoint answering 503. */
   readonly AUTH_ENABLED?: string;
   /** "true" turns sync on, while sign-in is on too. */

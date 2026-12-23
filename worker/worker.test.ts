@@ -29,6 +29,7 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
     ASSETS: { fetch: async () => new Response("asset") },
     DB: db,
     APP_ORIGIN: ORIGIN,
+    LINK_ORIGIN: "https://link.blender.example",
     AUTH_ENABLED: "true",
     NATIVE_AUTH_ENABLED: "true",
     GOOGLE_CLIENT_ID: "google-client",
@@ -830,7 +831,7 @@ describe("sign-in from the iOS and Android apps", () => {
   async function appLink(response: Response): Promise<URLSearchParams> {
     expect(response.status).toBe(200);
     expect(response.headers.getSetCookie()).toEqual([]);
-    const address = /href="com\.trimixblender\.barefootblender:\/\/account\?([^"]*)"/.exec(await response.text());
+    const address = /href="https:\/\/link\.blender\.example\/return\?([^"]*)"/.exec(await response.text());
     return new URLSearchParams(address?.[1]);
   }
 
@@ -1141,6 +1142,60 @@ describe("sync", () => {
     expect((await browser.write("/api/account", "DELETE")).status).toBe(200);
     expect(stored()).toEqual([]);
     expect((await call(browser, { deviceId: "d1", cursor: 0 }, account)).status).toBe(401);
+  });
+});
+
+describe("the address that opens the apps", () => {
+  const LINK = "https://link.blender.example";
+  const KEY = "ab:".repeat(31) + "cd";
+  const get = (address: string, env: Partial<Env> = {}): Promise<Response> =>
+    handle(new Request(address), makeEnv({ APPLE_APP_ID: "TEAM.app", ANDROID_SIGNERS: KEY, ...env }), { now: () => clock, fetch: fakeFetch });
+
+  it("names the owner's app to each system, for the return address only", async () => {
+    const ios = await get(`${LINK}/.well-known/apple-app-site-association`);
+    expect(ios.headers.get("content-type")).toContain("application/json");
+    expect(await ios.json()).toEqual({ applinks: { details: [{ appIDs: ["TEAM.app"], components: [{ "/": "/return" }] }] } });
+    const [statement] = (await (await get(`${LINK}/.well-known/assetlinks.json`)).json()) as { relation: string[]; target: Record<string, unknown> }[];
+    expect(statement.relation).toEqual(["delegate_permission/common.handle_all_urls"]);
+    expect(statement.target).toMatchObject({ package_name: "com.trimixblender.barefootblender", sha256_cert_fingerprints: [KEY.toUpperCase()] });
+  });
+
+  it("names no Android app until a real fingerprint is set", async () => {
+    for (const ANDROID_SIGNERS of [undefined, "", "TODO", KEY.slice(3)]) {
+      expect((await get(`${LINK}/.well-known/assetlinks.json`, { ANDROID_SIGNERS })).status).toBe(404);
+    }
+    const both = (await (await get(`${LINK}/.well-known/assetlinks.json`, { ANDROID_SIGNERS: `TODO, ${KEY}` })).json()) as { target: { sha256_cert_fingerprints: string[] } }[];
+    expect(both[0].target.sha256_cert_fingerprints).toEqual([KEY.toUpperCase()]);
+  });
+
+  it("shows nothing from the address when the app did not open, and serves no account there", async () => {
+    const page = await get(`${LINK}/return?code=SECRETCODE`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).not.toMatch(/SECRETCODE|href/);
+    for (const path of ["/", "/api/health", "/api/auth/google/start", "/return/x"]) expect((await get(`${LINK}${path}`)).status).toBe(404);
+  });
+
+  it("leaves the website's own address alone", async () => {
+    for (const path of ["/return", "/.well-known/assetlinks.json"]) expect(await (await get(`${ORIGIN}${path}`)).text()).toBe("asset");
+  });
+
+  it("is the same address in the Worker, the app, and both native projects", () => {
+    const read = (path: string): string => readFileSync(join(import.meta.dirname, "..", path), "utf8");
+    const value = (name: string): string | undefined => new RegExp(`"${name}": "([^"]*)"`).exec(read("wrangler.jsonc"))?.[1];
+    const origin = value("LINK_ORIGIN")!;
+    const { host } = new URL(origin);
+    expect(host).not.toBe(new URL(value("APP_ORIGIN")!).host);
+    expect(read("src/auth/native.ts")).toContain(`"${origin}/return?"`);
+    expect(read("ios/App/App/App.entitlements")).toContain(`<string>applinks:${host}</string>`);
+    expect(read("android/app/src/main/AndroidManifest.xml")).toContain(`<data android:scheme="https" android:host="${host}" android:path="/return" />`);
+    const project = read("ios/App/App.xcodeproj/project.pbxproj");
+    const setting = (name: string): string | undefined => new RegExp(`\\b${name} = (.*);`).exec(project)?.[1];
+    expect(value("APPLE_APP_ID")).toBe(`${setting("DEVELOPMENT_TEAM")}.${setting("PRODUCT_BUNDLE_IDENTIFIER")}`);
+    // Any app can claim a scheme of its own naming, so the sign-in must never go back to using one.
+    expect(read("ios/App/App/Info.plist")).not.toContain("CFBundleURLSchemes");
+    expect(read("android/app/src/main/AndroidManifest.xml").match(/android:scheme="[^"]*"/g)).toEqual(['android:scheme="https"']);
+    // A placeholder must be empty, never something that looks filled in.
+    expect(value("ANDROID_SIGNERS")).toMatch(/^$|^[0-9A-F]{2}(:[0-9A-F]{2}){31}(, *[0-9A-F]{2}(:[0-9A-F]{2}){31})*$/);
   });
 });
 

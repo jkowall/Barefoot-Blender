@@ -35,9 +35,15 @@
     "AUTH_ENABLED": "true",
     // Sync also needs accounts to be on. It switches both halves too.
     "SYNC_ENABLED": "true",
-    // Sign-in from the iOS and Android apps. Keep it off until another app can no longer take the
-    // return from the browser ("Before the Apps" in docs/backend.md).
+    // Sign-in from the iOS and Android apps. Keep it off until their return address is live and tried on
+    // real phones ("Before the Apps" in docs/backend.md).
     "NATIVE_AUTH_ENABLED": "false",
+    // The return address, a second custom domain of this Worker, and the apps it opens (worker/appLinks.ts).
+    "LINK_ORIGIN": "https://link.trimix-blender.com",
+    "APPLE_APP_ID": "MG3P8Y5CMV.com.trimixblender.barefootblender",
+    // The SHA-256 fingerprint of Google Play's app signing key, from Play Console. It is public. Builds
+    // signed with any other key don't open from the link. Separate several with commas.
+    "ANDROID_SIGNERS": "11:D8:9E:F2:31:51:3A:15:EE:3C:12:F9:96:1D:F6:70:FC:53:6A:04:64:63:BE:70:5D:D0:AE:B7:01:33:3F:A3",
     // Blender's own web client in Google Cloud project barefoot-choptima. A provider without its ID is unavailable.
     "GOOGLE_CLIENT_ID": "358454280641-ohi9hctevh6jnpm2359injq6p3balefv.apps.googleusercontent.com",
     "APPLE_SERVICES_ID": "com.trimixblender.barefootblender.web"

@@ -1,29 +1,29 @@
 /**
  * Sign-in from the iOS and Android apps. The app opens the provider in the phone's browser, so it never
- * sees a password, and comes back through its own URL scheme.
+ * sees a password, and comes back through an https address that the phone opens only in the real app
+ * (appLinks.ts).
  *
  * 1. The app makes a random secret and opens /api/auth/:provider/start?native=<SHA-256 of the secret>.
  * 2. The provider answers as on the website. The verified identity is held here, and a page offers a
  *    link back to the app with a single-use code. No account is touched yet, and no cookie is set.
  * 3. The app sends the code and the secret to POST /api/auth/native and gets its session token.
  *
- * Another app can claim the same URL scheme and read the code, but it cannot redeem it without the
- * secret. A link works the same way and also needs the session of the app that redeems the code. So a
- * start address sent to someone else signs nobody in and links nothing.
+ * A code is no use without the secret. A link works the same way and also needs the session of the app
+ * that redeems the code. So a start address sent to someone else signs nobody in and links nothing.
  *
- * That does not stop another app from starting a sign-in of its own with its own secret, and taking the
- * return. The person would see the real sign-in page and Blender's name. So this stays off
- * (NATIVE_AUTH_ENABLED) until the return uses an address that only the real app can open.
+ * Another app can start a sign-in with a secret of its own, and the person would see the real sign-in
+ * page and Blender's name. The return address is what stops it: the code reaches the real app, which did
+ * not start that sign-in and drops it. Never offer the code through a URL scheme, which any app can claim.
  *
  * `state` starts with "n." for these sign-ins, so that a callback with nothing else to go by still
  * offers the way back to the app. It only picks the page and grants nothing.
  */
 import type { Env } from "./env";
 import { randomToken, sha256Base64Url } from "./encoding";
-import { API_HEADERS } from "./http";
+import { RETURN_PATH } from "./appLinks";
+import { page } from "./http";
 import type { ProviderName } from "./providers";
 
-export const APP_SCHEME = "com.trimixblender.barefootblender";
 export const NATIVE_STATE = "n.";
 /** Bounds a whole sign-in, from the start to the app redeeming the code. */
 const NATIVE_TTL_MS = 900_000;
@@ -64,38 +64,11 @@ export async function redeemNativeCode(env: Env, code: unknown, secret: unknown,
 }
 
 /**
- * The page that ends the browser's part. It asks for a press because browsers may block a redirect that
- * opens an app without one. `result` is a code or one of the outcomes, both of them URL-safe.
+ * The page that ends the browser's part. It asks for a press because phones open an app from a link the
+ * person follows, not from a redirect. `result` is a code or one of the outcomes, both of them URL-safe.
  */
-export function returnPage(result: { readonly code: string } | { readonly outcome: string }): Response {
+export function returnPage(env: Env, result: { readonly code: string } | { readonly outcome: string }): Response {
   const query = new URLSearchParams("code" in result ? { code: result.code } : { outcome: result.outcome }).toString();
   const message = "code" in result ? "One more step to finish signing in." : "The sign-in did not finish. The app shows why.";
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Return to Barefoot Blender</title>
-<style>
-:root { color-scheme: light dark; }
-body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 24px; padding: 24px; box-sizing: border-box; font: 18px/1.5 system-ui, sans-serif; text-align: center; background: Canvas; color: CanvasText; }
-h1 { margin: 0; font-size: 24px; }
-p { margin: 0; }
-a { display: block; padding: 16px 24px; border: 2px solid; border-radius: 12px; color: inherit; font-weight: 600; text-decoration: none; }
-</style>
-</head>
-<body>
-<h1>Barefoot Blender</h1>
-<p>${message}</p>
-<a href="${APP_SCHEME}://account?${query}">Return to the app</a>
-</body>
-</html>
-`;
-  return new Response(html, {
-    headers: {
-      ...API_HEADERS,
-      "content-type": "text/html; charset=utf-8",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-    },
-  });
+  return page("Return to Barefoot Blender", `<p>${message}</p>\n<a href="${env.LINK_ORIGIN}${RETURN_PATH}?${query}">Return to the app</a>`);
 }

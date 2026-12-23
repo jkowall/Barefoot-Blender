@@ -94,7 +94,7 @@ function backToApp(env: Env, outcome: string, cookies: string[]): Response {
 
 /** Where a callback without a finished sign-in ends: on the app's own page when an app started it. */
 function endCallback(env: Env, state: string, outcome: string): Response {
-  return state.startsWith(NATIVE_STATE) ? returnPage({ outcome }) : backToApp(env, outcome, []);
+  return state.startsWith(NATIVE_STATE) ? returnPage(env, { outcome }) : backToApp(env, outcome, []);
 }
 
 /**
@@ -102,7 +102,7 @@ function endCallback(env: Env, state: string, outcome: string): Response {
  * cookie is left alone: it may belong to a sign-in another tab has under way.
  */
 function startRefused(env: Env, native: boolean, outcome: "unavailable" | "rate-limited" | "signed-out" | "session-changed"): Response {
-  if (native) return returnPage({ outcome });
+  if (native) return returnPage(env, { outcome });
   return redirect(`${env.APP_ORIGIN}/?account=${outcome}`);
 }
 
@@ -128,7 +128,7 @@ async function navigation(env: Env, native: boolean, answer: () => Promise<Respo
     return await answer();
   } catch (cause) {
     logFailure(cause);
-    return native ? returnPage({ outcome: "failed" }) : backToApp(env, "failed", []);
+    return native ? returnPage(env, { outcome: "failed" }) : backToApp(env, "failed", []);
   }
 }
 
@@ -288,10 +288,10 @@ async function settle(env: Env, provider: ProviderName, subject: string, transac
   if (transaction.state.startsWith(NATIVE_STATE)) {
     try {
       const code = await issueNativeCode(env, transaction.id_hash, provider, subject);
-      return returnPage(code === null ? { outcome: "expired" } : { code });
+      return returnPage(env, code === null ? { outcome: "expired" } : { code });
     } catch (cause) {
       logFailure(cause);
-      return returnPage({ outcome: "failed" });
+      return returnPage(env, { outcome: "failed" });
     }
   }
   const { outcome, token } = await finishSafely(env, provider, subject, transaction.link_session_id, now);
@@ -402,7 +402,7 @@ export async function routeAuth(request: Request, env: Env, path: string[], deps
       const url = new URL(request.url);
       const native = nativeChallenge(url) !== null || (url.searchParams.get("state") ?? "").startsWith(NATIVE_STATE);
       if (authEnabled(env)) return navigation(env, native, answer);
-      return native ? returnPage({ outcome: "unavailable" }) : navigationWhileOff();
+      return native ? returnPage(env, { outcome: "unavailable" }) : navigationWhileOff();
     }
     return authEnabled(env) ? error(404, "not-found") : error(503, "accounts-disabled");
   }

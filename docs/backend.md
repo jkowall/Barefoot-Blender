@@ -33,6 +33,7 @@ Native builds (`npm run build:native`, which every mobile script uses) also need
 | `worker/auth.ts` | Sign-in starts and callbacks, linking, sessions, deletion |
 | `worker/providers.ts`, `worker/idToken.ts` | Google and Apple endpoints, ID token verification |
 | `worker/native.ts`, `src/auth/native.ts` | Sign-in from the iOS and Android apps, server and app halves |
+| `worker/appLinks.ts` | `link.trimix-blender.com`, the address that opens the apps |
 | `worker/sync.ts` | Sync ([sync.md](sync.md)) |
 | `worker/sessions.ts` | Session creation and lookup |
 | `migrations/` | Blender's own tables. Never edit one that has been applied |
@@ -59,10 +60,9 @@ Native builds (`npm run build:native`, which every mobile script uses) also need
 The provider's page opens in the phone's browser, not inside the app.
 
 1. The app makes a random secret and opens `/api/auth/<provider>/start?native=<SHA-256 of the secret>`.
-2. After the provider answers, the Worker holds the verified identity in `blender_native_sign_ins` and shows a page with a **Return to the app** link. The link uses the app's URL scheme, `com.trimixblender.barefootblender://account`, and carries a single-use code.
+2. After the provider answers, the Worker holds the verified identity in `blender_native_sign_ins` and shows a page with a **Return to the app** link. The link is `https://link.trimix-blender.com/return` and carries a single-use code. The phone opens it in Blender (see The Return Address).
 3. The app sends the code and its secret to `POST /api/auth/native` and gets a session token. Only now is an account created, signed in to, or linked.
 
-- Another app could claim the same URL scheme and read the code, but it can't use it without the secret. It could start a sign-in of its own, though: see Before the Apps.
 - The token goes in an `Authorization` header. A request with that header never uses the cookie, and needs no `Origin` check because a browser never adds it by itself.
 - The token and the secret are in the iOS Keychain, or on Android encrypted with a Keystore key, through `capacitor-secure-storage-plugin`. One volunteer maintains it, so its version is pinned exactly: read its code again before updating it.
   - On Android it reports a failed write as done, so the app reads each value back.
@@ -72,11 +72,22 @@ The provider's page opens in the phone's browser, not inside the app.
 - Provider names come from the server, because `scripts/verify-ios-store-copy.mjs` keeps "Google" out of the iOS build.
 - Sessions from the apps are stored as `web`, the only kind Choptima's table accepts.
 
+### The Return Address
+
+Any app can start a sign-in with a secret of its own, and the person would see the real Google or Apple page and Blender's name. So the code must come back to the real Blender app only. Any app can claim a URL scheme, but not this address:
+
+- iOS (Universal Links) and Android (App Links) each read a file under `https://link.trimix-blender.com/.well-known/`. It names the app and who signed it. `worker/appLinks.ts` serves both files.
+- The host differs from the website's because both systems keep a link in the browser when it leads to the host the browser is already on.
+- Chrome on Android also asks the server for the address when it opens the app, so the code reaches the Worker. Keep request URLs out of its logs.
+- If the phone doesn't open the app, the address shows a short page that says to try again. The code is not used up, and no other app gets it.
+- **What's left:** Android 11 and earlier can offer a choice of apps for an address when Blender isn't installed or verified. Another app that claims the address would be in that list. iOS never offers it. Android 12 and later doesn't either, unless the person has chosen that app for the address in the phone's settings.
+
 ### Before the Apps
 
-The server refuses sign-in from the apps until `NATIVE_AUTH_ENABLED` is `"true"`, whatever `AUTH_ENABLED` says. An outside review found that the return isn't safe yet:
+The server refuses sign-in from the apps until `NATIVE_AUTH_ENABLED` is `"true"`, whatever `AUTH_ENABLED` says. These come first:
 
-1. **Verified links (needed).** Any app can register Blender's URL scheme, start a sign-in with its own secret, and receive the code. The person would see the real Google or Apple page. The return must use an `https://trimix-blender.com` address that iOS (Universal Links) and Android (App Links) open only in the app signed by the owner. This needs the Associated Domains capability at Apple, two files under `/.well-known/`, and the fingerprint of the Android signing key.
+1. **The return address (needed).** Set up on 2026-12-22: Associated Domains is on for the App ID at Apple, `ANDROID_SIGNERS` holds Google Play's app signing key, and `link.trimix-blender.com` is a custom domain of this Worker. Keep that domain out of `wrangler.jsonc`: a list of routes there could replace the website's own. What's left:
+   - After the deploy, open both files under `/.well-known/`. Then install a store-signed build on real phones and sign in. A build signed with another key, such as a debug build, doesn't open from the link on Android.
 2. **Storage.** On Android the plugin can fall back to unencrypted storage. On iOS an encrypted backup can carry the token to another device. Decide whether to patch or replace the plugin.
 3. **Apple token revocation** when an account is deleted.
 
@@ -113,12 +124,13 @@ To turn sync off again, set `SYNC_ENABLED` to `"false"` and deploy. Nothing on a
 
 `npm run dev` has no API, so the Account screen says accounts are not available. To see the screen, run `ACCOUNTS=true npm run dev`.
 
-For the whole flow, put `APP_ORIGIN=http://localhost:8787`, `AUTH_ENABLED=true`, and the provider values in `.dev.vars` (ignored by git). Apply Choptima's migrations and then this repository's with `--local`, build with `ACCOUNTS=true npm run build`, and run `npx wrangler dev`. Apple accepts only HTTPS return URLs.
+For the whole flow, put `APP_ORIGIN=http://localhost:8787`, `LINK_ORIGIN=http://127.0.0.1:8787`, `AUTH_ENABLED=true`, and the provider values in `.dev.vars` (ignored by git). Apply Choptima's migrations and then this repository's with `--local`, build with `ACCOUNTS=true npm run build`, and run `npx wrangler dev`. Apple accepts only HTTPS return URLs.
 
 `npm run check:deploy` validates the Worker and its bindings without deploying.
 
 ## Open Items
 
+- `www.trimix-blender.com` serves the app too, without a redirect, and accounts don't answer there. A redirect would send people away from what that address has stored in their browser, so decide what they should see before turning accounts on.
 - Apple token revocation when an account is deleted. Settle this before an App Store release with accounts.
 - Sessions carry no app name, because Choptima's table has no column for it. So a session from one app works in all three, and the list can't say which app each is from. This needs a migration in Choptima.
 - Deleting the account needs only a session, not a fresh sign-in, as in Choptima. A stolen session could delete it.

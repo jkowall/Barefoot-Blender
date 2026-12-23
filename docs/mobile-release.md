@@ -7,6 +7,7 @@ Barefoot Blender ships as a Vite PWA and as native iOS and Android apps through 
 - Apple Developer Program: personal account for Jonah Kowall.
 - Google Play Console: personal account for Jonah Kowall.
 - App ID and Android package: `com.trimixblender.barefootblender`.
+- App ID capability: Associated Domains, for the sign-in's return address (`docs/backend.md`). A signed iOS build fails without it.
 - RevenueCat entitlement: `pro`.
 - Apple product: `barefoot_blender_pro_annual`, auto-renewable annual subscription, no trial.
 - Google product: subscription `barefoot_blender_pro`, annual base plan `annual-499`, no trial.
