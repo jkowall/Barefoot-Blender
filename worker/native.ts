@@ -36,6 +36,15 @@ export function nativeChallenge(url: URL): string | null {
   return isToken(value) ? value : null;
 }
 
+/**
+ * Deletes every sign-in that ran out. A row can hold a provider's ID for a person, and no account owns it
+ * yet, so deleting an account in another Barefoot app cannot take it along. A schedule runs this too
+ * (wrangler.jsonc), so that a row goes also when nobody signs in again.
+ */
+export async function forgetExpiredNativeStarts(env: Env, now: number): Promise<void> {
+  await env.DB.prepare("DELETE FROM blender_native_sign_ins WHERE created_at < ?").bind(now - NATIVE_TTL_MS).run();
+}
+
 export async function rememberNativeStart(env: Env, transactionHash: string, challenge: string, now: number): Promise<void> {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM blender_native_sign_ins WHERE created_at < ?").bind(now - NATIVE_TTL_MS),
