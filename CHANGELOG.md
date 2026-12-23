@@ -1,6 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [1.3.0] - 2026-12-22
+
+The website gets this version first. The iOS and Android apps follow in their next store release.
 
 ### Added
 

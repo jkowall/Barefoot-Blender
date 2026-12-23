@@ -38,7 +38,7 @@
     // Sign-in from the iOS and Android apps. Keep it off until another app can no longer take the
     // return from the browser ("Before the Apps" in docs/backend.md).
     "NATIVE_AUTH_ENABLED": "false",
-    // Empty until the owner creates Blender's web client. A provider without its ID is unavailable.
+    // Blender's own web client in Google Cloud project barefoot-choptima. A provider without its ID is unavailable.
     "GOOGLE_CLIENT_ID": "358454280641-ohi9hctevh6jnpm2359injq6p3balefv.apps.googleusercontent.com",
     "APPLE_SERVICES_ID": "com.trimixblender.barefootblender.web"
   },
