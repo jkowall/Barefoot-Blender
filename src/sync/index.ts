@@ -31,7 +31,7 @@ import { browserLock, createSyncService, type SyncStatus } from "./service";
 import { useSyncStore, type SyncView } from "./status";
 import { RECORDS_KEY, openRecords } from "./store";
 import { SETTINGS, canonical, patchFor } from "./values";
-import { convertInputs } from "./units";
+import { convertInputs } from "../state/units";
 import { changesWhileOff, replay } from "./whileOff";
 
 type Inputs = Pick<SessionState, "standardBlend" | "topOff" | "multiGas">;
