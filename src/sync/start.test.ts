@@ -313,6 +313,23 @@ describe("a change from another device", () => {
     expect(again.sync.getState().offered).toEqual([]);
   });
 
+  test("to the tank, made in cu ft and PSI, is offered in liters and bar in bar mode", async () => {
+    store();
+    const { settings, sync, records, arrive } = await openApp();
+    arrive((set) => {
+      const paired = records.pair(set, "me", "p");
+      const other = records.change(records.pair(records.recordsFrom({}, [], "other", 0), "me", "q"), [{ kind: "setting", id: "tank", value: { size: 80, pressure: 3000 } }], Date.now());
+      const [change] = records.nextBatch(other, other.pairing!).changes.filter(({ id }) => id === "tank");
+      const page = { accepted: 0, cursor: 1, more: false, changes: [{ ...change, seq: 1, deviceId: "other" }] };
+      return records.applyPage(paired, { ...records.nextBatch(paired, paired.pairing!), changes: [] }, page, Date.now());
+    });
+    expect(sync.getState().offered).toEqual([
+      { id: "tank", label: "Tank defaults", from: "12.09 L @ 237 BAR (100 cu ft)", to: "11.1 L @ 207 BAR (80 cu ft)" }
+    ]);
+    sync.getState().takeSettings();
+    expect(settings.getState()).toMatchObject({ defaultTankSizeCuFt: 80, tankRatedPressure: 3000 });
+  });
+
   test("waits while Settings is open", async () => {
     store();
     const { settings, sync, records, arrive } = await openApp();

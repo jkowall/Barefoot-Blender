@@ -1302,6 +1302,7 @@ const StandardBlendTab = ({ settings, topOffOptions: listedGases, trainingModeEn
 
       <AccordionItem title="Cost Calculation" isOpen={costOpen} onToggle={() => setCostOpen((open) => !open)}>
         <TankContextFields
+          pressureUnit={settings.pressureUnit}
           tankSizeCuFt={standardBlend.tankSizeCuFt}
           tankRatedPressurePsi={standardBlend.tankRatedPressurePsi}
           defaultTankSizeCuFt={settings.defaultTankSizeCuFt}

@@ -101,6 +101,11 @@ Pressure and temperature handling:
    V_water_L = tank_cu_ft * 28.316846592 * 14.6959488 / rated_pressure_PSI
    ```
    This uses the same gauge-pressure ratio as the ideal tank conversion (section 5): tank size is the free gas between 0 PSI gauge and rated pressure. An aluminum 80 (80 cu ft at 3000 PSI) infers 11.10 L.
+
+   Bar mode asks for the water volume and uses the inverse. Tanks are always stored and synced as cu ft and PSI, rounded to two decimals, so 12 L at 232 bar is 97.03 cu ft at 3364.88 PSI:
+   ```
+   tank_cu_ft = V_water_L * rated_pressure_PSI / (14.6959488 * 28.316846592)
+   ```
 4. Use GERG-2008 density solving to convert start and target states into total moles:
    ```
    n_total = D_mol_per_L * V_water_L

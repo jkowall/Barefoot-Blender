@@ -1,6 +1,7 @@
 import type { DepthUnit, PressureUnit } from "../state/settings";
 
 export const PSI_PER_BAR = 14.5037738;
+export const BAR_PER_ATM = 1.01325;
 export const FEET_PER_METER = 3.2808399;
 export const FEET_PER_ATM = 33;
 export const METERS_PER_ATM = 10;

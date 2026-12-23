@@ -57,10 +57,14 @@ Cards pair input controls with calculated output:
 - Best Mix (follows and notes the narcotic oxygen policy, and warns when Max END cannot be met).
 - Equivalent Narcotic Depth (notes narcotic oxygen policy).
 - Gas Density.
-- Tank Conversion for PSI, cu ft, and free gas liters based on tank volume and rated pressure.
+- Tank Conversion for pressure, cu ft, and free gas liters based on tank volume and rated pressure.
 - Unit Converter for depth and pressure units.
 
 When `Training Mode` is on, the utility cards show the formulas and current substitutions for MOD, EAD, Best Mix, END, gas density, and tank conversion.
+
+## Tank Fields
+
+PSI mode asks for a tank's free gas in cu ft and its rated pressure in PSI. Bar mode asks for what a metric cylinder is stamped with: water volume in liters and rated pressure in bar (`MetricTankInputs`). Editing the rated pressure in bar mode keeps the water volume, so the cu ft change with it.
 
 ## Settings Panel
 
