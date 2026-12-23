@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- **Air Price**: Fill costs now charge air at the Top-Off Gas Price you enter. Before, the oxygen in air was charged at the pure O2 price, so $0.10 per cu ft became $0.29. The air inside banked nitrox and trimix is priced the same way, so a banked 32% costs the same as blending it from oxygen and air. This applies to Standard Blend, Top-Off, and Multi-Gas, whose cost ranking can change. Saved blends keep the cost they were saved with.
+
 ## [1.3.0] - 2026-12-22
 
 The website gets this version first. The iOS and Android apps follow in their next store release.
