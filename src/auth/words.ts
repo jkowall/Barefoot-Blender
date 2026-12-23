@@ -1,6 +1,6 @@
 /**
- * The Account dialog's words. Nothing here says that signing in copies, backs up, or syncs anything: no
- * sync exists. `words.test.ts` holds that line.
+ * The Account dialog's words. Nothing here says that signing in copies or syncs anything: that is
+ * `src/sync/words.ts`, for a build and a server that sync. `words.test.ts` holds that line.
  */
 import type { MessageTone } from "barefoot-design";
 import { isNativeApp } from "../utils/platform";
@@ -21,6 +21,7 @@ export const ACCOUNT = {
   unavailable: "Accounts are not available yet. The app works fully without one.",
   /** What an account is, shown whenever sign-in is offered. */
   intro: "A Barefoot account is optional, and one account works in Blender and Choptima, and in Planner once it has accounts. It holds a random identifier, the ID and email address each linked provider gives you, whether you want to be emailed, and your sessions.",
+  /** Where nothing syncs. */
   recordsStay: `Signing in does not copy, back up, or sync anything. Your settings, gases, and blend history stay in this ${PLACE} only, as they do without an account.`,
   signIn: (provider: string) => `Sign in with ${provider}`,
   signInHint: "Opens the provider's sign-in page, then brings you back here.",

@@ -64,6 +64,11 @@ If sync is switched off again after being on, a device with synced records lists
 - A push the account has no room for gets 507 `storage-full`, and nothing of it is stored. The device then sends only its deletions, tries the rest once more if any went, and still takes what other devices sent. The rest waits, and the Account screen says so. An account may keep 5 MB of versions, counted in `blender_usage`. Deletions may go 250 KB past it. Versions up to 1.4.0 take 507 for a server fault and try again later.
 - An entry the server can't store gets 422. It stays on the device, and the Account screen lists it.
 
+Signing in starts syncing (Jonah, 2026-12-23), and the sign-in screen says first what is copied. Only an answer of `signed-in` does this. Two cases wait for the person:
+
+- **The device last synced with another account.** Account asks before anything is copied. An account from before the move to the `barefoot` database no longer exists, so it doesn't count (`isFree` in `src/sync/records.ts`).
+- **The device was already signed in without syncing,** as versions up to 1.6.1 allowed, or the start failed and the app was closed. Account shows "Start syncing this device".
+
 Nobody should have to press "Sync now" (Jonah, 2026-12-23). A device syncs at start, a second after a change, and at once when it returns to view or online. In view it looks for changes every minute. The three Barefoot apps keep the same times, because they share the 100,000 requests a day of Cloudflare's free plan. Version 1.6.0 looks every 15 seconds while in use. A change made in Settings goes when Settings closes. Versions 1.3.0 to 1.5.0 wait 5 seconds and 5 minutes. One tab syncs at a time (`blender-sync` lock).
 
 ## Layout

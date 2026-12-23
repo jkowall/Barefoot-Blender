@@ -1,6 +1,6 @@
 /** One sync: calls the server until nothing waits here and nothing is left to read there. */
 import type { SyncCall } from "./call";
-import { TYPING_MS, applyPage, finishTyping, nextBatch, pair, refuse, restamp, retryHeld, waitingCount, type Sending } from "./records";
+import { TYPING_MS, applyPage, finishTyping, isFree, nextBatch, pair, refuse, restamp, retryHeld, waitingCount, type Sending } from "./records";
 import type { RecordStore } from "./store";
 
 export type SyncOutcome =
@@ -23,8 +23,11 @@ export type RunOptions = {
   store: RecordStore;
   call: SyncCall;
   accountId: string;
-  /** The person chose to sync this device with this account. */
-  begin: boolean;
+  /**
+   * Whether this may pair the device with the account. `signed-in`: the person just signed in, which does
+   * unless the device last synced with another account. `asked`: they were asked about that and agreed.
+   */
+  begin?: "signed-in" | "asked";
   /** Settings is open, so a value may be half typed: nothing more is sent until it closes. */
   isEditing?: () => boolean;
   now?: () => number;
@@ -36,7 +39,7 @@ const MAX_RESTAMPS = 3;
 export const runSync = async (options: RunOptions): Promise<SyncOutcome | "paused"> => {
   const { store, call, accountId, isEditing = () => false, now = Date.now, newId = () => crypto.randomUUID() } = options;
   if (store.get().pairing?.accountId !== accountId) {
-    if (!options.begin) return "other-account";
+    if (options.begin === undefined || (options.begin === "signed-in" && !isFree(store.get()))) return "other-account";
     if (!store.commit((set) => pair(set, accountId, newId()))) return "storage";
   }
   const pairingId = store.get().pairing?.id;

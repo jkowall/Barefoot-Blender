@@ -19,7 +19,7 @@ describe("the Account dialog's words", () => {
     expect(all.filter((text) => /\b(safe|ready|pass(ed)?|good|all clear)\b/i.test(text))).toEqual([]);
   });
 
-  it("never say that signing in backs up or syncs a record", () => {
+  it("leave it to the sync words to say that signing in syncs", () => {
     // Sync and backup are named only to say signing in does not do them, and once in the delete
     // confirmation, for copies on the server, which the Worker deletes.
     const mentions = all.filter((text) => /\b(sync|synced|syncs|back(s)? up|backup)\b/i.test(text));

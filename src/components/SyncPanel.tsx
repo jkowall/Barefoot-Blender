@@ -12,7 +12,7 @@ type SyncPanelProps = {
   onAddToOther: () => void;
 };
 
-/** The sync part of the Account dialog. Nothing is copied until the person starts it here. */
+/** The sync part of the Account dialog. Signing in starts it. The button is for a device where that did not happen. */
 export const SyncPanel = ({ accountId, busy, onAddToOther }: SyncPanelProps): JSX.Element => {
   const view = useSyncStore();
   const held = busy || view.running;
@@ -25,6 +25,15 @@ export const SyncPanel = ({ accountId, busy, onAddToOther }: SyncPanelProps): JS
       <Callout announce title={OUTCOMES[view.outcome]} tone={view.outcome === "offline" ? "info" : "caution"} />
     )
   );
+
+  if (view.accountId === undefined && view.running) {
+    return (
+      <section className="account-part">
+        <h3>{SYNC.title}</h3>
+        {status}
+      </section>
+    );
+  }
 
   if (view.accountId === undefined) {
     return (
